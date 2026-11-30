@@ -33,6 +33,7 @@ from typing import Any, Callable, Optional
 import kb_doc_store
 import kb_doc_v401
 import kb_version
+import kb_identity
 
 REPO_ROOT = Path(__file__).resolve().parent
 
@@ -304,6 +305,12 @@ def _run_with_fallback(
     raise RuntimeError(f"Both kb-doc backends failed. Last error: {last_err}")
 
 
+
+def _append_identity_context(board: Path, project: str, prompt: str) -> str:
+    # [v5.0.0] inject optional project SOUL + VOICE identity context
+    block = kb_identity.build_kb_doc_identity_block(board, project)
+    return f"{prompt}\n\n{block}" if block else prompt
+
 def build_tell_prompt(
     board: Path,
     project: str,
@@ -335,7 +342,9 @@ def build_tell_prompt(
     }
     guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "tell")
     header = f"{guide}\n\n---\n\n" if guide else ""
-    return (
+    return _append_identity_context(
+        board,
+        project,
         header
         + "You are kb-doc running in TELL mode for a containerized living documentation site.\n"
         "Update ONLY the sections affected by this version bump (and address open Boss feedback).\n"
@@ -348,6 +357,7 @@ def build_tell_prompt(
         "Rules: tell_html is a pure HTML fragment (no <script> tags, no inline event handlers, no inline style= attributes). "
         "Be deeply technical for engineers, vary layout per section, and never repeat identical templates.\n\n"
         f"CONTEXT_BUNDLE:\n{json.dumps(bundle, indent=2, ensure_ascii=False)}\n"
+        ,
     )
 
 
@@ -356,7 +366,9 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
     bundle = kb_doc_v401.build_show_context_v401(board, project, slug)
     guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "show")
     header = f"{guide}\n\n---\n\n" if guide else ""
-    return (
+    return _append_identity_context(
+        board,
+        project,
         header
         + "You are kb-doc running in SHOW mode (Boss on-demand).\n"
         "Generate an interactive 2D Retro Widescreen Cinema (480x270) JavaScript module using "
@@ -369,6 +381,7 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         '"show_companion_html": "<p>Short companion takeaway.</p>", '
         '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}]}\n\n'
         f"CONTEXT_BUNDLE:\n{json.dumps(bundle, indent=2, ensure_ascii=False)}\n"
+        ,
     )
 
 

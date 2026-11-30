@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "4.0.2"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.0.0"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).parent.resolve()))
 import kb
 import kb_cases
 import kb_version
+import kb_identity
 import kb_doc_store
 import kb_doc_runner
 import kb_doc_queue
@@ -308,7 +309,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/4.0.2"
+    server_version = "KanbanViewer/5.0.0"
     sys_version = ""
     timeout = 15
 
@@ -546,7 +547,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "4.0.2",
+                    "version": "5.0.0",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -733,6 +734,22 @@ class KanbanHandler(BaseHTTPRequestHandler):
             page = tpl.read_text(encoding="utf-8").replace("__PROJECT__", safe_proj).replace("__CSRF_TOKEN__", self.server.csrf_token)
             return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8", head)
 
+        if path == "/assets/v500_identity.css":
+            return self._serve_file(REPO_ROOT / "resources" / "v500_identity.css", "text/css; charset=utf-8", head)
+
+        if path == "/assets/v500_identity.js":
+            return self._serve_file(REPO_ROOT / "resources" / "v500_identity.js", "application/javascript; charset=utf-8", head)
+
+        if path.startswith("/identity/"):
+            return self._send(200, '<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Project Identity — KanbanBoard</title><link rel="stylesheet" href="/assets/v500_identity.css"/></head><body><header class="v5-topbar"><div class="v5-brand"><a class="v5-mark" href="/" title="Back to Board">K</a><div class="v5-crumb">board / <strong id="v5-crumb-proj">project</strong> / identity</div></div><nav class="v5-tabs" id="v5-tabs" role="tablist"></nav><button type="button" id="v5-btn-theme" class="v5-pill">◐ Dark / Light</button></header><main class="v5-wrap" id="v5-main"></main><div id="v5-toast" class="v5-toast v5-hidden"></div><script src="/assets/v500_identity.js" defer></script></body></html>'.encode("utf-8"), "text/html; charset=utf-8", head)
+
+        if path == "/api/identity":
+            proj = (qs.get("project") or [""])[0].strip()
+            try:
+                return self._json(200, kb_identity.identity_web_payload(self.server.board, proj), head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
+
         if path == "/api/ticket":
             ref = (qs.get("ref") or [""])[0].strip()
             if not ref:
@@ -811,7 +828,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v4.0.2 running at: {url}")
+    print(f"Kanban Board Viewer v5.0.0 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

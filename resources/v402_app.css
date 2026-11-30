@@ -87,7 +87,11 @@ body.v42-mounted {
 body.v42-mounted main.workspace {
   flex: 1;
   min-height: 0;
+  height: auto;
   overflow: hidden;
+}
+body.v42-mounted .column {
+  max-height: 100%;
 }
 
 /* ── Collapsible Left Sidebar ──────────────────────────────────────── */
@@ -107,6 +111,7 @@ body.v42-mounted main.workspace {
 .v42-sidebar.collapsed .v42-proj-tree { border-left: none; margin-left: 0; padding-left: 0; }
 .v42-sidebar.collapsed .v42-proj-row,
 .v42-sidebar.collapsed .v42-nav-btn { justify-content: center; padding-left: 0; padding-right: 0; }
+.v42-sidebar.collapsed .v42-sb-foot { justify-content: center; }
 
 .v42-sb-head {
   height: 48px;
@@ -275,7 +280,9 @@ body.v42-mounted main.workspace {
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
   pointer-events: none;
   z-index: 60;
-  min-width: 175px;
+  min-width: 110px;
+  max-width: 240px;
+  white-space: nowrap;
 }
 
 .v42-sb-foot {
@@ -301,7 +308,7 @@ body.v42-mounted main.workspace {
   flex-wrap: wrap;
   gap: 8px;
 }
-.v42-board-title { font-size: 16px; font-weight: 700; letter-spacing: -0.03em; }
+.v42-board-title { font-size: 16px; font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; }
 .v42-board-controls {
   display: flex;
   align-items: center;
@@ -309,6 +316,8 @@ body.v42-mounted main.workspace {
   gap: 6px;
   margin-left: auto;
 }
+.v42-board-controls .search-input { width: 170px; max-width: 28vw; }
+.v42-board-controls .select-input { max-width: 145px; }
 .v42-ver-trigger {
   font-family: var(--v42-mono);
   font-size: 11.5px;

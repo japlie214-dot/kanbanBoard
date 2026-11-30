@@ -46,18 +46,24 @@ CORE_FILES = [
     "kb_doc_v401.py",
     "kb_ergonomics.py",
     "kb_history.py",
+    "kb_identity.py",
+    "kb_identity_hook.py",
     "kb_qa_otp.py",
     "kb_repo_id.py",
     "kb_stack_diagram.py",
     "kb_version.py",
     "mcp_server.py",
     "viewer.py",
+    "hooks/agy_hooks.json",
+    "hooks/cc_hooks.json",
+    "hooks/codex_hooks.json",
     "scripts/migrate_in_progress_to_build.py",
     "scripts/wire_v27_otp.py",
     "scripts/wire_v3.py",
     "scripts/wire_v4.py",
     "scripts/wire_v401.py",
     "scripts/wire_v402.py",
+    "scripts/wire_v500.py",
     "apps/Board.bat",
     "resources/board.html",
     "tests/test_kanban.py",
@@ -71,6 +77,7 @@ CORE_FILES = [
     "tests/test_v4_version_doc_and_runner.py",
     "tests/test_v401_queue_export_and_diagram.py",
     "tests/test_v402_defaults_and_ui.py",
+    "tests/test_v500_identity_and_hooks.py",
 ]
 
 def collect_all_files():
@@ -107,6 +114,15 @@ def collect_all_files():
     res_dir = ROOT / "resources"
     if res_dir.exists():
         for p in sorted(res_dir.rglob("*")):
+            if p.is_file():
+                rel = p.relative_to(ROOT).as_posix()
+                if rel not in files:
+                    files.append(rel)
+
+    # Include skills (e.g. skills/kanban/* and skills/project-identity/*)
+    skills_dir = ROOT / "skills"
+    if skills_dir.exists():
+        for p in sorted(skills_dir.rglob("*")):
             if p.is_file():
                 rel = p.relative_to(ROOT).as_posix()
                 if rel not in files:

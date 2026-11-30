@@ -37,9 +37,10 @@ import kb_ergonomics
 import kb_history
 import kb_qa_otp
 import kb_version
+import kb_identity
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "4.0.2"
+SERVER_VERSION = "5.0.0"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({
@@ -251,7 +252,7 @@ TOOLS = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["version_history", "bump_version", "doc_config"],
+                    "enum": ["version_history", "bump_version", "doc_config", "identity", "identity_write", "identity_edit", "identity_delete"],
                     "description": "Project action to execute"
                 },
                 "project": {"type": "string", "description": "Project slug"},
@@ -260,7 +261,13 @@ TOOLS = [
                 "note": {"type": "string", "description": "Optional release note for version bump"},
                 "run_doc": {"type": "boolean", "description": "Auto-queue kb-doc TELL run on bump when configured (default: true)", "default": True},
                 "scope": {"type": "string", "enum": ["global", "project"], "description": "Config scope for action='doc_config'"},
-                "config": {"type": "object", "description": "Optional Boss config fields to update for action='doc_config'"}
+                "config": {"type": "object", "description": "Optional Boss config fields to update for action='doc_config'"},
+                "paths": {"type": "array", "items": {"type": "string"}, "description": "Optional relative paths/globs (e.g. ['ui/colors.css', 'ui/components/*']) for action='identity' or 'identity_delete'"},
+                "files": {"type": "array", "items": {"type": "object"}, "description": "Batch of {rel_path, content | source_path} entries for action='identity_write'"},
+                "rel_path": {"type": "string", "description": "Single relative path under identity/ for identity_write, identity_edit, or identity_delete"},
+                "content": {"type": "string", "description": "Inline UTF-8 content for single-file identity_write"},
+                "source_path": {"type": "string", "description": "Local regular UTF-8 file path (<= 256 KB) to upload for single-file identity_write"},
+                "edits": {"type": "array", "items": {"type": "object"}, "description": "Delta replacements [{old_str, new_str}] for action='identity_edit'"}
             },
             "required": ["action"]
         }
@@ -802,8 +809,42 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                     "runs": kb_doc_store.list_runs(board, proj) if proj else [],
                 }
                 send_tool_result(req_id, json.dumps(out, indent=2))
+            elif action == "identity":
+                if not proj:
+                    send_tool_result(req_id, "Error: 'project' is required for action='identity'.", is_error=True)
+                    return
+                res = kb_identity.identity_read(board, proj, paths=args.get("paths"))
+                send_tool_result(req_id, json.dumps(res, indent=2))
+            elif action == "identity_write":
+                if not proj:
+                    send_tool_result(req_id, "Error: 'project' is required for action='identity_write'.", is_error=True)
+                    return
+                res = kb_identity.identity_write(
+                    board, proj,
+                    files=args.get("files"),
+                    rel_path=args.get("rel_path"),
+                    content=args.get("content"),
+                    source_path=args.get("source_path"),
+                )
+                send_tool_result(req_id, json.dumps(res, indent=2))
+            elif action == "identity_edit":
+                if not proj:
+                    send_tool_result(req_id, "Error: 'project' is required for action='identity_edit'.", is_error=True)
+                    return
+                res = kb_identity.identity_edit(
+                    board, proj, str(args.get("rel_path") or ""), args.get("edits") or []
+                )
+                send_tool_result(req_id, json.dumps(res, indent=2))
+            elif action == "identity_delete":
+                if not proj:
+                    send_tool_result(req_id, "Error: 'project' is required for action='identity_delete'.", is_error=True)
+                    return
+                res = kb_identity.identity_delete(
+                    board, proj, rel_path=args.get("rel_path"), paths=args.get("paths")
+                )
+                send_tool_result(req_id, json.dumps(res, indent=2))
             else:
-                send_tool_result(req_id, f"Unknown kanban_project action: {action}. Must be 'version_history', 'bump_version', or 'doc_config'.", is_error=True)
+                send_tool_result(req_id, f"Unknown kanban_project action: {action}. Must be 'version_history', 'bump_version', 'doc_config', 'identity', 'identity_write', 'identity_edit', or 'identity_delete'.", is_error=True)
 
         else:
             send_tool_result(req_id, f"Unknown tool: {name}", is_error=True)

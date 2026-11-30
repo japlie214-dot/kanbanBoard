@@ -7,8 +7,6 @@
 
   function renderProjects() {
     const host = document.getElementById("v42-proj-tree");
-    const sb = document.getElementById("v42-sidebar");
-    const hc = document.getElementById("v42-hover-card");
     if (!host) return;
 
     host.innerHTML = st.projects.map((p) => {
@@ -42,15 +40,14 @@
           row.click();
         }
       });
-      row.addEventListener("mouseenter", () => {
-        if (!sb || !sb.classList.contains("collapsed") || !p || !hc) return;
+      const hoverHtml = () => {
         const ver = slug !== "all" && st.versionCache[slug] ? st.versionCache[slug].version + " · " : "";
-        hc.innerHTML = `<strong>${App.esc(p.name)}</strong><div>${App.esc(ver)}${p.count} tickets</div>`;
-        hc.classList.remove("v42-hidden");
-      });
-      row.addEventListener("mouseleave", () => {
-        if (hc) hc.classList.add("v42-hidden");
-      });
+        return `<strong>${App.esc(p ? p.name : slug)}</strong><div>${App.esc(ver)}${p ? p.count : 0} tickets</div>`;
+      };
+      row.addEventListener("mouseenter", () => App.showHoverCard(row, hoverHtml()));
+      row.addEventListener("focus", () => App.showHoverCard(row, hoverHtml()));
+      row.addEventListener("mouseleave", App.hideHoverCard);
+      row.addEventListener("blur", App.hideHoverCard);
     });
   }
 
@@ -72,6 +69,9 @@
       });
       const total = data.total != null ? data.total : list.reduce((a, b) => a + b.count, 0);
       st.projects = [{ slug: "all", name: "All Projects", count: total, tone: -1 }].concat(list);
+
+      renderProjects();
+      App.syncTopbar();
 
       await Promise.all(list.map(async (p) => {
         try {

@@ -263,7 +263,7 @@ class TestV401QueueDiagramExportAndDrift(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"{base}/health") as res:
                 h = json.loads(res.read().decode("utf-8"))
-                self.assertIn(h["version"], ("4.0.1", "4.0.2"))
+                self.assertIn(h["version"], ("4.0.1", "4.0.2", "5.0.0"))
 
             with urllib.request.urlopen(f"{base}/api/doc/export/print.css") as res:
                 self.assertEqual(res.status, 200)

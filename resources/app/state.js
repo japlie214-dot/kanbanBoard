@@ -56,6 +56,24 @@
     return false;
   }
 
+  function showHoverCard(targetEl, html) {
+    const sb = document.getElementById("v42-sidebar");
+    const hc = document.getElementById("v42-hover-card");
+    if (!sb || !sb.classList.contains("collapsed") || !targetEl || !hc) return;
+    hc.innerHTML = html;
+    hc.classList.remove("v42-hidden");
+    const rect = targetEl.getBoundingClientRect();
+    const hcRect = hc.getBoundingClientRect();
+    const h = hcRect.height || 38;
+    const top = Math.max(8, Math.min(window.innerHeight - h - 8, rect.top + (rect.height - h) / 2));
+    hc.style.top = `${Math.round(top)}px`;
+  }
+
+  function hideHoverCard() {
+    const hc = document.getElementById("v42-hover-card");
+    if (hc) hc.classList.add("v42-hidden");
+  }
+
   global.KBApp = {
     state,
     csrfToken,
@@ -64,5 +82,7 @@
     abbrFor,
     parseSemver,
     gtSemver,
+    showHoverCard,
+    hideHoverCard,
   };
 })(window);

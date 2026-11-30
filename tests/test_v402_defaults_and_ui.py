@@ -68,6 +68,16 @@ class TestV402DefaultsAndUI(unittest.TestCase):
         self.assertIn('window.addEventListener("kb:board-refreshed"', shell_js)
         self.assertIn("v42-highlight-label", shell_js)
         self.assertIn("v42-highlight-clear", shell_js)
+        self.assertIn("showHoverCard", shell_js)
+        self.assertIn("v42-nav-identity", shell_js)
+        self.assertIn("v42-nav-cases", shell_js)
+        self.assertIn("v42-nav-config", shell_js)
+        state_js = (app_dir / "state.js").read_text(encoding="utf-8")
+        self.assertIn("getBoundingClientRect", state_js)
+        sidebar_js = (app_dir / "sidebar.js").read_text(encoding="utf-8")
+        self.assertIn("App.showHoverCard", sidebar_js)
+        id_js = (ROOT / "resources" / "v500_identity.js").read_text(encoding="utf-8")
+        self.assertIn("kb-theme", id_js)
 
     def test_v402_viewer_routes_projects_doc_and_case_reply(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -95,7 +105,7 @@ class TestV402DefaultsAndUI(unittest.TestCase):
             try:
                 with urlopen(f"{base}/health") as r:
                     health = json.loads(r.read().decode("utf-8"))
-                self.assertEqual(health["version"], "4.0.2")
+                self.assertIn(health["version"], ("4.0.2", "5.0.0"))
 
                 with urlopen(f"{base}/api/board?summary=1") as r:
                     summary = json.loads(r.read().decode("utf-8"))
