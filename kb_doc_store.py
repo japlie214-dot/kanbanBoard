@@ -33,9 +33,9 @@ DEFAULT_DOC_CONFIG: dict[str, Any] = {
     "fallback_backend": "codex",
     "fallback_model": "gpt-6-luna",
     "fallback_reasoning_effort": "medium",
-    "timeout_seconds": 150,
+    "timeout_seconds": 600,
     "auto_tell_on_bump": True,
-    "cluster_threshold": 7,
+    "cluster_threshold": 5,
     "total_threshold": 12,
     "snooze_delta": 2,
     "edge_threshold": 0.35,
@@ -119,7 +119,7 @@ def validate_config_patch(patch: dict[str, Any]) -> dict[str, Any]:
         clean["auto_tell_on_bump"] = bool(patch["auto_tell_on_bump"])
 
     int_bounds = {
-        "timeout_seconds": (30, 900),
+        "timeout_seconds": (30, 1800),
         "cluster_threshold": (2, 100),
         "total_threshold": (0, 200),
         "snooze_delta": (1, 50),

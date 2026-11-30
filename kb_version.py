@@ -32,7 +32,7 @@ STOP_WORDS = frozenset({
     "support", "make", "handle", "ensure", "clean", "up", "new", "test", "tests",
 })
 
-DEFAULT_CLUSTER_THRESHOLD = 7
+DEFAULT_CLUSTER_THRESHOLD = 5
 DEFAULT_TOTAL_THRESHOLD = 12
 DEFAULT_SNOOZE_DELTA = 2
 DEFAULT_EDGE_THRESHOLD = 0.35

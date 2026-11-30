@@ -301,12 +301,14 @@
 
     if (!swimlanes) {
       canvas.innerHTML = renderColumnsHtml(visible, "flat");
+      window.dispatchEvent(new CustomEvent("kb:board-rendered"));
       return;
     }
 
     const projs = [...new Set(visible.map((t) => t.project))].sort();
     if (!projs.length) {
       canvas.innerHTML = '<div class="muted">No matching tickets.</div>';
+      window.dispatchEvent(new CustomEvent("kb:board-rendered"));
       return;
     }
     canvas.innerHTML = projs.map((p) => {
@@ -321,6 +323,7 @@
         ${renderColumnsHtml(pItems, "lane-" + p)}
       </div>`;
     }).join("");
+    window.dispatchEvent(new CustomEvent("kb:board-rendered"));
   }
 
   /* Parse raw markdown ticket body into structured Jira-style sections */
@@ -647,6 +650,7 @@
       renderLeases();
       renderBoard();
       if (currentTicketRef) await openDetail(currentTicketRef);
+      window.dispatchEvent(new CustomEvent("kb:board-refreshed", { detail: { total: boardState.tickets.length } }));
       if (manual) {
         flashButtonFeedback(rbtn, "✓", "ok", "↻", 1000);
         showToast(`Board refreshed (${boardState.tickets.length} tickets)`, "ok");
@@ -841,7 +845,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.target.matches("input, textarea, select")) return;
       const ws = document.querySelector("main.workspace");
-      if (ws && ws.classList.contains("hidden")) return;
+      if (ws && (ws.classList.contains("hidden") || ws.classList.contains("v42-hidden"))) return;
       if (e.key === "/") { e.preventDefault(); $("f-q").focus(); }
       if (e.key === "t") { $("btn-theme").click(); }
       if (e.key === "r") { refreshBoard({ manual: true }); }
@@ -851,6 +855,12 @@
     window.addEventListener("kb:open-ticket", (e) => {
       const ref = e && e.detail && e.detail.ref;
       if (ref) openDetail(ref);
+    });
+
+    window.addEventListener("kb:select-project", (e) => {
+      activeProject = (e && e.detail && e.detail.project) || "";
+      renderProjectPills();
+      renderBoard();
     });
   }
 

@@ -9,13 +9,14 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "4.0.1"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "4.0.2"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
+import html as html_lib
 import json
 import os
 import secrets
@@ -26,7 +27,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).parent.resolve()))
 import kb
@@ -242,6 +243,7 @@ class BoardCache:
         self._lock = threading.Lock()
         self._stamp: str | None = None
         self._raw: dict[str, Any] = {}
+        self._projects: list[dict[str, Any]] = []
         self._summaries: list[dict[str, Any]] = []
         self._details: dict[str, dict[str, Any]] = {}
 
@@ -250,8 +252,25 @@ class BoardCache:
         kb_cases.archive_stale_cases(self.board)
         raw = kb.api_board_payload(self.board)
         summaries, details = _normalize_tickets(raw)
+        board_obj = raw.get("board") if isinstance(raw.get("board"), dict) else raw
+        counts: dict[str, int] = {}
+        for s in summaries:
+            p = str(s.get("project") or "")
+            counts[p] = counts.get(p, 0) + 1
+        proj_list: list[dict[str, Any]] = []
+        for proj in (board_obj.get("projects") or []):
+            if not isinstance(proj, dict):
+                continue
+            slug = str(proj.get("slug") or proj.get("name") or "").strip()
+            if slug:
+                proj_list.append({
+                    "slug": slug,
+                    "name": str(proj.get("name") or slug),
+                    "count": counts.get(slug, 0),
+                })
         self._stamp = stamp
         self._raw = raw
+        self._projects = proj_list
         self._summaries = summaries
         self._details = details
 
@@ -265,6 +284,7 @@ class BoardCache:
                 "stamp": self._stamp,
                 "board_dir": str(self.board),
                 "total": len(self._summaries),
+                "projects": self._projects,
                 "tickets": self._summaries,
             }
 
@@ -288,7 +308,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/4.0.1"
+    server_version = "KanbanViewer/4.0.2"
     sys_version = ""
     timeout = 15
 
@@ -414,7 +434,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json(500, {"ok": False, "error": f"server error: {e}"}, False)
 
-        if path in ("/api/version/bump", "/api/doc/config", "/api/doc/feedback", "/api/doc/show/generate", "/api/doc/tell/refresh", "/api/doc/revert", "/api/doc/queue/retry"):
+        if path in ("/api/version/bump", "/api/doc/config", "/api/doc/feedback", "/api/doc/show/generate", "/api/doc/tell/refresh", "/api/doc/revert", "/api/doc/queue/retry", "/api/case/reply"):
             ctype = (self.headers.get("Content-Type") or "").lower()
             if not ctype.startswith("application/json"):
                 return self._json(415, {"ok": False, "error": "Content-Type must be application/json"}, False)
@@ -477,6 +497,12 @@ class KanbanHandler(BaseHTTPRequestHandler):
                     if not job:
                         return self._json(404, {"ok": False, "error": "job not found or not retryable"}, False)
                     return self._json(200, {"ok": True, "job": job}, False)
+                if path == "/api/case/reply":
+                    cid = str(payload.get("id") or "").strip()
+                    author = str(payload.get("author") or "Boss").strip()
+                    text = str(payload.get("body") or "").strip()
+                    res = kb_cases.api_case_reply(case_id=cid, author=author, body=text, board=self.server.board)
+                    return self._json(200, res, False)
                 if path == "/api/doc/show/generate":
                     proj = str(payload.get("project") or "").strip()
                     slug = str(payload.get("slug") or "").strip()
@@ -520,7 +546,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "4.0.1",
+                    "version": "4.0.2",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -579,8 +605,11 @@ class KanbanHandler(BaseHTTPRequestHandler):
             proj = (qs.get("project") or [""])[0].strip()
             if not proj:
                 return self._json(400, {"ok": False, "error": "missing project"}, head)
-            cfg = kb_doc_store.load_effective_config(self.server.board, proj)
-            return self._json(200, kb_version.get_version_history(self.server.board, proj, config=cfg), head)
+            try:
+                cfg = kb_doc_store.load_effective_config(self.server.board, proj)
+                return self._json(200, kb_version.get_version_history(self.server.board, proj, config=cfg), head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/config":
             proj = (qs.get("project") or [""])[0].strip() or None
@@ -610,31 +639,43 @@ class KanbanHandler(BaseHTTPRequestHandler):
             proj = (qs.get("project") or [""])[0].strip()
             if not proj:
                 return self._json(400, {"ok": False, "error": "missing project"}, head)
-            html_doc = kb_doc_export.build_offline_html(self.server.board, proj)
-            return self._send(200, html_doc.encode("utf-8"), "text/html; charset=utf-8", head)
+            try:
+                html_doc = kb_doc_export.build_offline_html(self.server.board, proj)
+                return self._send(200, html_doc.encode("utf-8"), "text/html; charset=utf-8", head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/export/print-html":
             proj = (qs.get("project") or [""])[0].strip()
             if not proj:
                 return self._json(400, {"ok": False, "error": "missing project"}, head)
-            html_doc = kb_doc_export.build_formal_tell_print_html(self.server.board, proj, inline_css=False)
-            return self._send(200, html_doc.encode("utf-8"), "text/html; charset=utf-8", head)
+            try:
+                html_doc = kb_doc_export.build_formal_tell_print_html(self.server.board, proj, inline_css=False)
+                return self._send(200, html_doc.encode("utf-8"), "text/html; charset=utf-8", head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/export/pdf":
             proj = (qs.get("project") or [""])[0].strip()
             if not proj:
                 return self._json(400, {"ok": False, "error": "missing project"}, head)
-            res = kb_doc_export.export_tell_pdf(self.server.board, proj)
-            if res.get("ok"):
-                return self._send(200, Path(res["pdf_path"]).read_bytes(), "application/pdf", head)
-            html_doc = kb_doc_export.build_formal_tell_print_html(self.server.board, proj, inline_css=False)
-            return self._send(200, html_doc.encode("utf-8"), "text/html; charset=utf-8", head)
+            try:
+                res = kb_doc_export.export_tell_pdf(self.server.board, proj)
+                if res.get("ok"):
+                    return self._send(200, Path(res["pdf_path"]).read_bytes(), "application/pdf", head)
+                html_doc = kb_doc_export.build_formal_tell_print_html(self.server.board, proj, inline_css=False)
+                return self._send(200, html_doc.encode("utf-8"), "text/html; charset=utf-8", head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/manifest":
             proj = (qs.get("project") or [""])[0].strip()
             if not proj:
                 return self._json(400, {"ok": False, "error": "missing project"}, head)
-            return self._json(200, kb_doc_store.load_manifest(self.server.board, proj), head)
+            try:
+                return self._json(200, kb_doc_store.load_manifest(self.server.board, proj), head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/section":
             proj = (qs.get("project") or [""])[0].strip()
@@ -667,6 +708,30 @@ class KanbanHandler(BaseHTTPRequestHandler):
             cfg = kb_doc_store.load_effective_config(self.server.board, proj)
             kb_doc_store.purge_expired_feedback(self.server.board, proj, int(cfg.get("feedback_retention_days", 120)))
             return self._json(200, {"ok": True, "feedback": kb_doc_store.list_feedback(self.server.board, proj)}, head)
+
+        if path == "/assets/v402_app.css":
+            return self._serve_file(REPO_ROOT / "resources" / "v402_app.css", "text/css; charset=utf-8", head)
+
+        if path.startswith("/assets/app/"):
+            fname = path[len("/assets/app/"):].strip("/")
+            app_root = (REPO_ROOT / "resources" / "app").resolve()
+            app_file = (app_root / fname).resolve()
+            if not fname.endswith(".js") or app_root not in app_file.parents or not app_file.is_file():
+                return self._json(404, {"ok": False, "error": "app module not found"}, head)
+            return self._send(200, app_file.read_bytes(), "application/javascript; charset=utf-8", head)
+
+        if path.startswith("/doc/"):
+            raw_proj = unquote(path[len("/doc/"):].strip("/"))
+            tpl = REPO_ROOT / "doc_shared" / "starter-template.html"
+            if not raw_proj or not tpl.is_file():
+                return self._json(404, {"ok": False, "error": "doc template or project missing"}, head)
+            try:
+                proj = kb_doc_store._validate_project(raw_proj)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
+            safe_proj = html_lib.escape(proj, quote=True)
+            page = tpl.read_text(encoding="utf-8").replace("__PROJECT__", safe_proj).replace("__CSRF_TOKEN__", self.server.csrf_token)
+            return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8", head)
 
         if path == "/api/ticket":
             ref = (qs.get("ref") or [""])[0].strip()
@@ -746,7 +811,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v4.0.1 running at: {url}")
+    print(f"Kanban Board Viewer v4.0.2 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

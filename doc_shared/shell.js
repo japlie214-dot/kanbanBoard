@@ -510,4 +510,11 @@
   }
 
   global.KanbanDocShell = { mountDocViewer };
+
+  window.addEventListener("DOMContentLoaded", function () {
+    const app = document.getElementById("doc-app");
+    if (app && app.dataset.project) {
+      mountDocViewer(app, app.dataset.project);
+    }
+  });
 })(window);

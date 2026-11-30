@@ -39,7 +39,7 @@ import kb_qa_otp
 import kb_version
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "4.0.1"
+SERVER_VERSION = "4.0.2"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({

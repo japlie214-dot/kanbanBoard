@@ -65,32 +65,33 @@ class TestV4SemVerAndClustering(unittest.TestCase):
             kb_version.bump_project_version(self.board, "alpha", "V1.0.0")
 
     def test_disjoint_clustering_and_smart_snooze(self):
-        # 6 tickets in 'search' epic -> below threshold (7) -> no nudge
+        cfg7 = {"cluster_threshold": 7, "total_threshold": 12, "snooze_delta": 2}
+        # 6 tickets in 'search' epic -> below explicit threshold (7) -> no nudge
         for i in range(1, 7):
             _write_ticket(self.board, "alpha", "search", f"T00{i}", f"Search engine part {i}", files=["src/search/core.py"])
-        self.assertIsNone(kb_version.evaluate_version_nudge(self.board, "alpha"))
+        self.assertIsNone(kb_version.evaluate_version_nudge(self.board, "alpha", config=cfg7))
 
         # 7th ticket crosses >= 7 cluster threshold -> fires nudge
         _write_ticket(self.board, "alpha", "search", "T007", "Search engine part 7", files=["src/search/core.py"])
-        nudge1 = kb_version.evaluate_version_nudge(self.board, "alpha")
+        nudge1 = kb_version.evaluate_version_nudge(self.board, "alpha", config=cfg7)
         self.assertIsNotNone(nudge1)
         self.assertEqual(nudge1["trigger"], "cluster")
         self.assertEqual(nudge1["largest_cluster"]["size"], 7)
 
         # +1 ticket into same largest cluster (size 8) -> snoozed (needs +2)
         _write_ticket(self.board, "alpha", "search", "T008", "Search engine part 8", files=["src/search/core.py"])
-        self.assertIsNone(kb_version.evaluate_version_nudge(self.board, "alpha"))
+        self.assertIsNone(kb_version.evaluate_version_nudge(self.board, "alpha", config=cfg7))
 
         # +2nd ticket into same largest cluster (size 9) -> re-triggers!
         _write_ticket(self.board, "alpha", "search", "T009", "Search engine part 9", files=["src/search/core.py"])
-        nudge2 = kb_version.evaluate_version_nudge(self.board, "alpha")
+        nudge2 = kb_version.evaluate_version_nudge(self.board, "alpha", config=cfg7)
         self.assertIsNotNone(nudge2)
         self.assertEqual(nudge2["largest_cluster"]["size"], 9)
 
         # Build a NEW bigger cluster (10 tickets in 'billing') -> immediately re-triggers even without +2 on search!
         for i in range(10, 20):
             _write_ticket(self.board, "alpha", "billing", f"T0{i}", f"Billing invoice {i}", files=["src/billing/inv.py"])
-        nudge3 = kb_version.evaluate_version_nudge(self.board, "alpha")
+        nudge3 = kb_version.evaluate_version_nudge(self.board, "alpha", config=cfg7)
         self.assertIsNotNone(nudge3)
         self.assertEqual(nudge3["largest_cluster"]["size"], 10)
 

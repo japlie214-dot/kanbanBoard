@@ -57,6 +57,7 @@ CORE_FILES = [
     "scripts/wire_v3.py",
     "scripts/wire_v4.py",
     "scripts/wire_v401.py",
+    "scripts/wire_v402.py",
     "apps/Board.bat",
     "resources/board.html",
     "tests/test_kanban.py",
@@ -69,6 +70,7 @@ CORE_FILES = [
     "tests/test_v3_cases_history_and_build.py",
     "tests/test_v4_version_doc_and_runner.py",
     "tests/test_v401_queue_export_and_diagram.py",
+    "tests/test_v402_defaults_and_ui.py",
 ]
 
 def collect_all_files():
@@ -101,10 +103,10 @@ def collect_all_files():
                 if rel not in files:
                     files.append(rel)
 
-    # Include resources if any
+    # Include resources if any (including resources/app/ modular frontend scripts)
     res_dir = ROOT / "resources"
     if res_dir.exists():
-        for p in sorted(res_dir.glob("*")):
+        for p in sorted(res_dir.rglob("*")):
             if p.is_file():
                 rel = p.relative_to(ROOT).as_posix()
                 if rel not in files:

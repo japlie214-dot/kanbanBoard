@@ -225,6 +225,9 @@ def api_case_reply(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Append a reply (and optional attachments) to an existing Case thread."""
+    clean_body = (body or "").strip()
+    if not clean_body and not attachments:
+        raise ValueError("Reply body cannot be empty.")
     cpath = _find_case_file(case_id, board)
     meta, existing_body = kb_crud.split_frontmatter(cpath.read_text(encoding="utf-8"))
     cid = str(meta.get("id") or case_id.upper())
@@ -235,12 +238,32 @@ def api_case_reply(
     meta["attachments"] = all_att
     meta["updated_at"] = ts
 
-    reply_md = f"\n## Reply ({author.strip() or 'agent'} · {ts})\n{(body or '').strip()}\n"
+    reply_md = f"\n## Reply ({author.strip() or 'agent'} · {ts})\n{clean_body}\n"
     if new_att:
         reply_md += "\n### Attachments\n" + "\n".join(f"- `{a}`" for a in new_att) + "\n"
 
     cpath.write_text(kb_crud.render_frontmatter(meta, existing_body.rstrip() + "\n" + reply_md), encoding="utf-8", newline="\n")
     return {"ok": True, "id": cid, "updated_at": ts, "attachments_added": new_att}
+
+
+def _parse_case_replies(body: str) -> list[dict[str, str]]:
+    replies: list[dict[str, str]] = []
+    cur: dict[str, Any] | None = None
+    for line in (body or "").splitlines():
+        m = re.match(r"^##\s+Reply\s+\((.+?)\s+·\s+([^)]+)\)\s*$", line)
+        if m:
+            if cur is not None:
+                cur["body"] = "\n".join(cur["lines"]).strip()
+                del cur["lines"]
+                replies.append(cur)
+            cur = {"author": m.group(1).strip(), "created_at": m.group(2).strip(), "lines": []}
+        elif cur is not None:
+            cur["lines"].append(line)
+    if cur is not None:
+        cur["body"] = "\n".join(cur["lines"]).strip()
+        del cur["lines"]
+        replies.append(cur)
+    return replies
 
 
 def api_case_show(case_id: str, board: Path) -> dict[str, Any]:
@@ -267,6 +290,7 @@ def api_case_show(case_id: str, board: Path) -> dict[str, Any]:
         "linked_tickets": linked,
         "deleted_ticket_count": sum(1 for x in linked if x["deleted"]),
         "attachments": meta.get("attachments") or [],
+        "replies": _parse_case_replies(body),
         "body": body.strip(),
     }
 
