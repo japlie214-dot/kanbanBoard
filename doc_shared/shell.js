@@ -192,6 +192,7 @@
       if (!sections.length) {
         rootEl.innerHTML = `<div class="kb-doc-root kb-doc-empty" data-doc-theme="${esc(docTheme)}">
           <section class="kb-doc-main">
+            <a class="kb-doc-brand" href="/" title="Back to Kanban Board"><img src="/assets/logo.svg" alt="KanbanBoard" width="24" height="24" class="kb-doc-logo" /><span>KanbanBoard · ${esc(project)}</span></a>
             <h2>No documentation generated yet for <code>${esc(project)}</code></h2>
             <p>Brand-new projects start at <code>${esc((manifest && manifest.version) || "V0.0.0")}</code> and wait for the first version bump before <code>kb-doc</code> runs.</p>
           </section>
@@ -202,6 +203,7 @@
       rootEl.innerHTML = `
         <div class="kb-doc-root" data-doc-theme="${esc(docTheme)}">
           <aside class="kb-doc-sidebar">
+            <a class="kb-doc-brand" href="/" title="Back to Kanban Board"><img src="/assets/logo.svg" alt="KanbanBoard" width="24" height="24" class="kb-doc-logo" /><span>KanbanBoard · ${esc(project)}</span></a>
             <input type="search" id="kb-doc-search" class="kb-doc-search" placeholder="Search sections (/)" value="${esc(searchQuery)}" />
             <div id="kb-doc-groups"></div>
           </aside>

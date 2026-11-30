@@ -120,7 +120,11 @@ class TestV402DefaultsAndUI(unittest.TestCase):
                     doc_html = r.read().decode("utf-8")
                 self.assertEqual(r.status, 200)
                 self.assertIn('data-project="demo"', doc_html)
+                self.assertIn("/favicon.svg", doc_html)
                 self.assertIn("/doc-shared/shell.js", doc_html)
+                doc_shell = (ROOT / "doc_shared" / "shell.js").read_text(encoding="utf-8")
+                self.assertIn("/assets/logo.svg", doc_shell)
+                self.assertNotIn("style=", doc_shell)
 
                 with self.assertRaises(HTTPError) as ctx_trav:
                     urlopen(f"{base}/doc/..%2Fescape")

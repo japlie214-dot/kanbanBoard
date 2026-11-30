@@ -309,6 +309,8 @@ class TestIdentityCoreAndHooks(unittest.TestCase):
                 self.assertEqual(r.status, 200)
                 page = r.read().decode("utf-8")
             self.assertIn("/assets/v500_identity.js", page)
+            self.assertIn("/favicon.svg", page)
+            self.assertIn("/assets/logo.svg", page)
 
             with urlopen(f"{base}/api/identity?project=kanban-system") as r:
                 payload = json.loads(r.read().decode("utf-8"))
