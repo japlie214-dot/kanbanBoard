@@ -222,28 +222,23 @@ class TestIdentityCoreAndHooks(unittest.TestCase):
         self.assertIn('self.server.board', v1)
         self.assertIn('KanbanViewer/5.0.0', v1)
 
-        # 2. resources/app/shell.js live anchor
+        # 2. resources/app/shell.js live anchor (project-scoped topbar pill)
         sample_shell = (
-            '    const navDocs = document.getElementById("v42-nav-docs");\n'
-            '    if (navDocs) navDocs.setAttribute("href", docHref);\n'
+            '    const docsBtn = document.getElementById("v42-docs-top-btn");\n'
+            '    const docHref = docSlug ? `/doc/${encodeURIComponent(docSlug)}` : "#";\n'
             '      if (docsBtn) docsBtn.classList.add("v42-hidden");\n'
             '      if (docsBtn) {\n'
             '        docsBtn.setAttribute("href", docHref);\n'
             '        docsBtn.classList.remove("v42-hidden");\n'
             '      }\n'
-            '        <a id="v42-nav-docs" class="v42-nav-btn" href="#" target="_blank" rel="noopener"><span>☰</span><span class="v42-hide-mini">Docs ↗</span></a>\n'
             '        <span class="v42-hide-mini">v4.0.2</span>\n'
-            '      <a id="v42-docs-top-btn" class="v42-pill v42-hidden" href="#" target="_blank" rel="noopener">Docs ↗</a>\n'
-            '    sidebar.querySelector("#v42-nav-docs").addEventListener("click", (e) => {\n'
-            '      if (e.currentTarget.getAttribute("href") === "#") e.preventDefault();\n'
-            '    });\n'
+            '        <a id="v42-docs-top-btn" class="v42-pill v42-hidden" href="#" target="_blank" rel="noopener">Docs ↗</a>\n'
         )
         s1 = wire_v500.patch_shell_js(sample_shell)
         s2 = wire_v500.patch_shell_js(s1)
         self.assertEqual(s1, s2)
-        self.assertIn('id="v42-nav-identity"', s1)
         self.assertIn('id="v42-identity-top-btn"', s1)
-        self.assertIn('sidebar.querySelector("#v42-nav-identity").addEventListener', s1)
+        self.assertNotIn('v42-nav-identity', s1)
         self.assertIn('v5.0.0', s1)
 
         # 3. mcp_server.py live anchor

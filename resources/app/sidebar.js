@@ -11,12 +11,13 @@
 
     host.innerHTML = st.projects.map((p) => {
       const ver = p.slug !== "all" ? ((st.versionCache[p.slug] && st.versionCache[p.slug].version) || "V0.0.0") : null;
+      const isZeroVer = ver === "V0.0.0";
       const toneCls = p.tone >= 0 ? `v42-tone-${p.tone}` : "";
       const activeCls = st.activeView === "board" && p.slug === st.activeProject ? "active" : "";
       return `<div class="v42-proj-row ${activeCls}" data-proj="${App.esc(p.slug)}" role="button" tabindex="0">
         <span class="v42-mono-badge ${toneCls}">${App.esc(App.abbrFor(p.slug))}</span>
         <span class="v42-p-name v42-hide-mini">${App.esc(p.name)}</span>
-        ${ver ? `<button type="button" class="v42-p-ver v42-hide-mini" data-ver-proj="${App.esc(p.slug)}">${App.esc(ver)}</button>` : ""}
+        ${ver ? `<button type="button" class="v42-p-ver ${isZeroVer ? "muted " : ""}v42-hide-mini" data-ver-proj="${App.esc(p.slug)}">${App.esc(ver)}</button>` : ""}
         <span class="v42-p-cnt v42-hide-mini">${p.count}</span>
       </div>`;
     }).join("");

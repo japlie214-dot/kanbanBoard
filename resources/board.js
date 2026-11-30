@@ -251,10 +251,13 @@
     const reviewBtn = t.status === "verify"
       ? `<button type="button" class="btn-review" data-approve="${esc(t.ref)}">Approve →</button>`
       : "";
+    const topRow = activeProject
+      ? `<span class="proj-badge ptag-${cidx}">${esc(t.epic || "default")}</span>`
+      : `<span class="proj-badge ptag-${cidx}">${esc(t.project)}</span>
+        <span class="epic-badge">${esc(t.epic || "")}</span>`;
     return `<article class="card p-${cidx} ${t.retired ? "retired" : ""} ${t.ref === currentTicketRef ? "selected" : ""}" data-ref="${esc(t.ref)}">
       <div class="card-top">
-        <span class="proj-badge ptag-${cidx}">${esc(t.project)}</span>
-        <span class="epic-badge">${esc(t.epic || "")}</span>
+        ${topRow}
       </div>
       <div class="card-title">${esc(t.title)}</div>
       ${total > 0 ? `<progress class="card-progress" value="${done}" max="${total}" title="${done}/${total} checkpoints"></progress>` : ""}

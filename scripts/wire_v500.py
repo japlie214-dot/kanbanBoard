@@ -88,24 +88,20 @@ def patch_shell_js(src: str) -> str:
     out = src
     out = out.replace('<span class="v42-hide-mini">v4.0.2</span>', '<span class="v42-hide-mini">v5.0.0</span>')
 
-    # 1. syncTopbar() references
-    a1 = 'const navDocs = document.getElementById("v42-nav-docs");'
+    # 1. syncTopbar() references (project-scoped topbar pill only)
+    a1 = 'const docsBtn = document.getElementById("v42-docs-top-btn");'
     if 'const idBtn = document.getElementById("v42-identity-top-btn");' not in out and a1 in out:
         out = out.replace(
             a1,
-            a1
-            + '\n    const idBtn = document.getElementById("v42-identity-top-btn");'
-            + '\n    const navId = document.getElementById("v42-nav-identity");',
+            a1 + '\n    const idBtn = document.getElementById("v42-identity-top-btn");',
             1,
         )
 
-    a2 = 'if (navDocs) navDocs.setAttribute("href", docHref);'
-    if 'if (navId) navId.setAttribute("href", idHref);' not in out and a2 in out:
+    a2 = 'const docHref = docSlug ? `/doc/${encodeURIComponent(docSlug)}` : "#";'
+    if 'const idHref = docSlug ? `/identity/${encodeURIComponent(docSlug)}` : "#";' not in out and a2 in out:
         out = out.replace(
             a2,
-            a2
-            + '\n    const idHref = docSlug ? `/identity/${encodeURIComponent(docSlug)}` : "#";'
-            + '\n    if (navId) navId.setAttribute("href", idHref);',
+            a2 + '\n    const idHref = docSlug ? `/identity/${encodeURIComponent(docSlug)}` : "#";',
             1,
         )
 
@@ -134,39 +130,13 @@ def patch_shell_js(src: str) -> str:
             1,
         )
 
-    # 2. Sidebar nav link beside Docs ↗
-    sb_anchor = '<a id="v42-nav-docs" class="v42-nav-btn" href="#" target="_blank" rel="noopener"><span>☰</span><span class="v42-hide-mini">Docs ↗</span></a>'
-    if 'id="v42-nav-identity"' not in out and sb_anchor in out:
-        out = out.replace(
-            sb_anchor,
-            sb_anchor
-            + '\n        <a id="v42-nav-identity" class="v42-nav-btn" href="#" target="_blank" rel="noopener"><span>◈</span><span class="v42-hide-mini">Identity ↗</span></a>',
-            1,
-        )
-
-    # 3. Topbar pill button beside Docs ↗
+    # 2. Topbar pill button beside Docs ↗
     tb_anchor = '<a id="v42-docs-top-btn" class="v42-pill v42-hidden" href="#" target="_blank" rel="noopener">Docs ↗</a>'
     if 'id="v42-identity-top-btn"' not in out and tb_anchor in out:
         out = out.replace(
             tb_anchor,
             tb_anchor
-            + '\n      <a id="v42-identity-top-btn" class="v42-pill v42-hidden" href="#" target="_blank" rel="noopener">Identity ↗</a>',
-            1,
-        )
-
-    # 4. Prevent opening a blank tab if clicked before projects finish loading
-    nav_docs_click = (
-        '    sidebar.querySelector("#v42-nav-docs").addEventListener("click", (e) => {\n'
-        '      if (e.currentTarget.getAttribute("href") === "#") e.preventDefault();\n'
-        '    });'
-    )
-    if 'id="v42-nav-identity"' in out and 'sidebar.querySelector("#v42-nav-identity").addEventListener' not in out and nav_docs_click in out:
-        out = out.replace(
-            nav_docs_click,
-            nav_docs_click
-            + '\n    sidebar.querySelector("#v42-nav-identity").addEventListener("click", (e) => {\n'
-            + '      if (e.currentTarget.getAttribute("href") === "#") e.preventDefault();\n'
-            + '    });',
+            + '\n        <a id="v42-identity-top-btn" class="v42-pill v42-hidden" href="#" target="_blank" rel="noopener">Identity ↗</a>',
             1,
         )
 
