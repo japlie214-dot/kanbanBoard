@@ -14,3 +14,8 @@ description: "Central Kanban workflow. Load when creating, claiming, updating, r
 - Tickets certified `done` while on `V2.0.0` belong to the next version (`V_next`).
 - When `kanban_board` surfaces a `version_nudge` (or after finishing a feature), decide whether to bump via `kanban_project(action="bump_version", project, version="V...")` (any strictly greater SemVer triggers `kb-doc` TELL automatically).
 - Inspect past releases and pending clusters via `kanban_project(action="version_history", project)`.
+
+# Epics (`project > epic > ticket`)
+- **One feature = one epic:** Name each epic after the concrete feature or initiative it delivers; use a short-lived release-polish epic (e.g., `v510-polish`) for stray 1-off hotfixes.
+- **Define the outcome on creation:** Pass a concrete 1-line `epic_summary` (and optional `epic_body` for shared contracts) inline on the first `kanban_ticket(action="create")` call, and keep `epic.md` current via `kanban_doc`.
+- **Close when shipped:** Once every ticket in an epic reaches `done`, close it via `kanban_project(action="epic_complete", project, epic)` so completed epics stay crisp records instead of attracting unrelated tickets.

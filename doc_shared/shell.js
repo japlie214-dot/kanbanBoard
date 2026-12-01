@@ -31,6 +31,8 @@
 
   function mountDocViewer(rootEl, project) {
     let manifest = null;
+    let versionInfo = null;
+    let queueInfo = null;
     let activeSlug = null;
     let activeMode = "tell";
     let docTheme = "light";
@@ -113,6 +115,8 @@
     async function pollQueueStatus() {
       try {
         const st = await apiJson(`/api/doc/status?project=${encodeURIComponent(project)}`);
+        queueInfo = st;
+        const latestJob = (st.jobs && st.jobs[0]) || null;
         if (st.busy || st.queued_count > 0) {
           const run = (st.running && st.running[0]) || null;
           const label = run ? `Running kb-doc (${run.mode.toUpperCase()}${run.slug ? " · " + run.slug : ""})` : `Queued: ${st.queued_count}`;
@@ -122,19 +126,35 @@
               const next = await apiJson(`/api/doc/status?project=${encodeURIComponent(project)}`).catch(() => null);
               if (next && !next.busy && next.queued_count === 0) {
                 stopPoll();
-                showBanner("kb-doc finished updating.", false);
-                await loadManifest();
+                queueInfo = next;
+                const last = (next.jobs && next.jobs[0]) || null;
+                if (last && last.status === "failed") {
+                  showBanner(`kb-doc ${String(last.mode || "").toUpperCase()} failed: ${last.last_error || "check Logs"}`, true);
+                  renderShell();
+                } else {
+                  showBanner("kb-doc finished updating.", false);
+                  await loadManifest();
+                }
               }
             }, 3000);
           }
         } else if (st.deferred_count > 0) {
           showBanner(`${st.deferred_count} kb-doc job(s) deferred due to rate limits; auto-retry scheduled.`, false);
+        } else if (latestJob && latestJob.status === "failed") {
+          showBanner(`Last kb-doc ${String(latestJob.mode || "").toUpperCase()} run failed (${latestJob.version || ""}): ${String(latestJob.last_error || "").slice(0, 220)}`, true);
         }
       } catch (_) {}
     }
 
     async function loadManifest() {
-      manifest = await apiJson(`/api/doc/manifest?project=${encodeURIComponent(project)}`);
+      const [mRes, vRes, sRes] = await Promise.all([
+        apiJson(`/api/doc/manifest?project=${encodeURIComponent(project)}`),
+        apiJson(`/api/version/history?project=${encodeURIComponent(project)}`).catch(() => null),
+        apiJson(`/api/doc/status?project=${encodeURIComponent(project)}`).catch(() => null),
+      ]);
+      manifest = mRes;
+      if (vRes) versionInfo = vRes;
+      if (sRes) queueInfo = sRes;
       if (!activeSlug && manifest.sections && manifest.sections.length) {
         activeSlug = manifest.sections[0].slug;
       }
@@ -189,14 +209,70 @@
     function renderShell() {
       destroyStage();
       const sections = (manifest && manifest.sections) || [];
+      const liveVer = (versionInfo && versionInfo.version) || (manifest && manifest.version) || "V0.0.0";
+      const logsHref = `/?view=logs&project=${encodeURIComponent(project)}`;
       if (!sections.length) {
+        const jobs = (queueInfo && queueInfo.jobs) || [];
+        const latestJob = jobs[0] || null;
+        const jobBlock = latestJob
+          ? `<div class="kb-doc-status-banner ${latestJob.status === "failed" ? "err" : ""}">
+               <strong>${esc(latestJob.id || "")} · ${esc(String(latestJob.mode || "").toUpperCase())} (${esc(latestJob.version || liveVer)}) · ${esc(String(latestJob.status || "").toUpperCase())}</strong>
+               ${latestJob.last_error ? `<pre class="kb-doc-log-pre">${esc(latestJob.last_error)}</pre>` : ""}
+             </div>`
+          : "";
+        const canRunTell = liveVer && liveVer !== "V0.0.0";
+        const msgHtml = canRunTell
+          ? `<p>Current project version is <code>${esc(liveVer)}</code>, and no doc sections are saved yet.</p>`
+          : `<p>Brand-new projects start at <code>V0.0.0</code> and wait for the first version bump before <code>kb-doc</code> runs.</p>`;
+        const retryBtnHtml = latestJob && (latestJob.status === "failed" || latestJob.status === "deferred")
+          ? `<button type="button" id="kb-btn-empty-retry" class="hw-btn" data-job-id="${esc(latestJob.id)}">Retry Failed Job</button>`
+          : "";
+        const runBtnHtml = canRunTell
+          ? `<button type="button" id="kb-btn-empty-tell" class="hw-btn">↻ Run TELL (${esc(liveVer)})</button>`
+          : "";
+
         rootEl.innerHTML = `<div class="kb-doc-root kb-doc-empty" data-doc-theme="${esc(docTheme)}">
           <section class="kb-doc-main">
             <a class="kb-doc-brand" href="/" title="Back to Kanban Board"><img src="/assets/logo.svg" alt="KanbanBoard" width="24" height="24" class="kb-doc-logo" /><span>KanbanBoard · ${esc(project)}</span></a>
             <h2>No documentation generated yet for <code>${esc(project)}</code></h2>
-            <p>Brand-new projects start at <code>${esc((manifest && manifest.version) || "V0.0.0")}</code> and wait for the first version bump before <code>kb-doc</code> runs.</p>
+            ${msgHtml}
+            <div id="kb-doc-banner" class="kb-doc-status-banner kb-doc-hidden"></div>
+            ${jobBlock}
+            <div class="kb-doc-actions">
+              ${runBtnHtml}
+              ${retryBtnHtml}
+              <a class="hw-btn" href="${logsHref}">View Logs ↗</a>
+            </div>
           </section>
         </div>`;
+
+        const runBtn = rootEl.querySelector("#kb-btn-empty-tell");
+        if (runBtn) {
+          runBtn.addEventListener("click", async () => {
+            try {
+              showBanner(`Queuing TELL run for ${project} (${liveVer})...`, false);
+              await apiJson("/api/doc/tell/refresh", { method: "POST", body: JSON.stringify({ project }) });
+              await pollQueueStatus();
+            } catch (err) {
+              showBanner("TELL enqueue failed: " + err.message, true);
+            }
+          });
+        }
+        const retBtn = rootEl.querySelector("#kb-btn-empty-retry");
+        if (retBtn) {
+          retBtn.addEventListener("click", async () => {
+            try {
+              showBanner("Retrying failed job...", false);
+              await apiJson("/api/doc/queue/retry", {
+                method: "POST",
+                body: JSON.stringify({ job_id: retBtn.getAttribute("data-job-id") }),
+              });
+              await pollQueueStatus();
+            } catch (err) {
+              showBanner("Retry failed: " + err.message, true);
+            }
+          });
+        }
         return;
       }
 
@@ -214,9 +290,11 @@
                 <button type="button" data-mode="show" class="${activeMode === "show" ? "active" : ""}">SHOW</button>
               </div>
               <div class="kb-doc-actions">
+                <button type="button" id="kb-btn-run-tell" class="hw-btn">↻ TELL</button>
                 <button type="button" id="kb-btn-gen-show" class="hw-btn">Generate SHOW</button>
                 <button type="button" id="kb-btn-feedback" class="hw-btn">Feedback</button>
                 <button type="button" id="kb-btn-revert" class="hw-btn">Revert</button>
+                <a class="hw-btn" href="${logsHref}">Logs ↗</a>
                 <a class="hw-btn" href="/api/doc/export/pdf?project=${encodeURIComponent(project)}" target="_blank" rel="noopener">Export TELL PDF</a>
                 <a class="hw-btn" href="/api/doc/export/html?project=${encodeURIComponent(project)}" download="${esc(project)}-docs.html">Offline HTML</a>
                 <button type="button" id="kb-btn-doc-theme" class="hw-btn">${docTheme === "light" ? "Dark Page" : "Light Page"}</button>
@@ -256,6 +334,19 @@
         docTheme = docTheme === "light" ? "dark" : "light";
         renderShell();
         renderSection(activeSlug);
+      });
+
+      rootEl.querySelector("#kb-btn-run-tell").addEventListener("click", async () => {
+        try {
+          showBanner("Queuing TELL refresh for " + project + "...", false);
+          await apiJson("/api/doc/tell/refresh", {
+            method: "POST",
+            body: JSON.stringify({ project }),
+          });
+          await pollQueueStatus();
+        } catch (err) {
+          showBanner("TELL enqueue failed: " + err.message, true);
+        }
       });
 
       rootEl.querySelector("#kb-btn-gen-show").addEventListener("click", async () => {

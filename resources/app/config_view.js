@@ -32,6 +32,7 @@
         </div>
         <div class="v42-board-controls">
           <span id="v42-cfg-unsaved-pill" class="v42-unsaved-pill v42-hidden">Unsaved Changes</span>
+          <button type="button" id="v42-cfg-open-logs" class="v42-pill">Open Logs →</button>
           <button type="button" id="v42-cfg-discard" class="v42-pill v42-hidden">Discard</button>
           <button type="button" id="v42-cfg-save" class="v42-pill">Save Config</button>
         </div>
@@ -92,15 +93,26 @@
         const jobs = statRes.jobs || [];
         const jobsHtml = jobs.map((j) => {
           const retryable = j.status === "failed" || j.status === "deferred";
+          const errLine = j.last_error ? `<div class="v42-status-msg err">${App.esc(String(j.last_error).slice(0, 180))}</div>` : "";
           return `<div class="v42-queue-row">
-            <span>${App.esc(j.id || "")} · ${App.esc(j.project || "")} · ${App.esc(j.mode || j.kind || "")} · ${App.esc(j.status || "")}</span>
+            <div>
+              <span>${App.esc(j.id || "")} · ${App.esc(j.project || "")} · ${App.esc(j.version || "V0.0.0")} · ${App.esc(j.mode || j.kind || "")} · ${App.esc(j.status || "")}</span>
+              ${errLine}
+            </div>
             ${retryable ? `<button type="button" class="v42-pill" data-retry-job="${App.esc(j.id)}">Retry</button>` : ""}
           </div>`;
         }).join("") || '<div class="v42-muted-sm">Queue idle.</div>';
 
-        const runsHtml = (cfgRes.runs || []).slice(0, 6).map((r) =>
-          `<div class="v42-queue-row"><span>${App.esc(r.project || "")} · ${App.esc(r.mode || r.kind || "")} · ${App.esc(r.status || "")}</span><span class="v42-muted-sm">${App.esc(r.created_at || r.started_at || r.updated_at || "")}</span></div>`
-        ).join("") || '<div class="v42-muted-sm">No recent doc runs.</div>';
+        const runsHtml = (cfgRes.runs || []).slice(0, 6).map((r) => {
+          const errLine = r.error ? `<div class="v42-status-msg err">${App.esc(String(r.error).slice(0, 180))}</div>` : "";
+          return `<div class="v42-queue-row">
+            <div>
+              <span>${App.esc(r.project || "")} · ${App.esc(r.version || "V0.0.0")} · ${App.esc(r.mode || r.kind || "")} · ${App.esc(r.status || "")}</span>
+              ${errLine}
+            </div>
+            <span class="v42-muted-sm">${App.esc(r.created_at || r.started_at || r.updated_at || "")}</span>
+          </div>`;
+        }).join("") || '<div class="v42-muted-sm">No recent doc runs.</div>';
 
         bodyEl.className = "";
         bodyEl.innerHTML = `
@@ -167,6 +179,9 @@
         bodyEl.innerHTML = `<div class="v42-status-msg err">${App.esc(err.message)}</div>`;
       }
     }
+
+    const logsBtn = host.querySelector("#v42-cfg-open-logs");
+    if (logsBtn) logsBtn.addEventListener("click", () => App.switchView("logs"));
 
     discBtn.addEventListener("click", () => loadScope(scope));
     saveBtn.addEventListener("click", async () => {

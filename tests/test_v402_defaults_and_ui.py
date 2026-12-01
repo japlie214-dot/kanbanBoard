@@ -43,6 +43,7 @@ class TestV402DefaultsAndUI(unittest.TestCase):
             "sidebar.js",
             "versions_drawer.js",
             "cases_view.js",
+            "logs_view.js",
             "config_view.js",
             "shell.js",
         ]
@@ -75,6 +76,7 @@ class TestV402DefaultsAndUI(unittest.TestCase):
         self.assertNotIn("v42-nav-docs", shell_js)
         self.assertNotIn("v42-nav-identity", shell_js)
         self.assertIn("v42-nav-cases", shell_js)
+        self.assertIn("v42-nav-logs", shell_js)
         self.assertIn("v42-nav-config", shell_js)
         state_js = (app_dir / "state.js").read_text(encoding="utf-8")
         self.assertIn("getBoundingClientRect", state_js)
@@ -109,7 +111,7 @@ class TestV402DefaultsAndUI(unittest.TestCase):
             try:
                 with urlopen(f"{base}/health") as r:
                     health = json.loads(r.read().decode("utf-8"))
-                self.assertIn(health["version"], ("4.0.2", "5.0.0"))
+                self.assertIn(health["version"], ("4.0.2", "5.0.0", "5.1.0"))
 
                 with urlopen(f"{base}/api/board?summary=1") as r:
                     summary = json.loads(r.read().decode("utf-8"))
@@ -133,6 +135,8 @@ class TestV402DefaultsAndUI(unittest.TestCase):
                 with urlopen(f"{base}/assets/v402_app.css") as r:
                     self.assertEqual(r.status, 200)
                 with urlopen(f"{base}/assets/app/shell.js") as r:
+                    self.assertEqual(r.status, 200)
+                with urlopen(f"{base}/assets/app/logs_view.js") as r:
                     self.assertEqual(r.status, 200)
 
                 csrf = httpd.csrf_token

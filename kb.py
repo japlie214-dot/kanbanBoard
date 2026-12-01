@@ -15,6 +15,8 @@ Key Architectural Features:
 """
 from __future__ import annotations
 
+import kb_epic
+
 import argparse
 import contextlib
 import datetime
@@ -74,6 +76,14 @@ PRIVATE_SUFFIXES = (
 def is_system_dir(path: Path) -> bool:
     """Return True for hidden or internal board directories such as '.history' and '_cases'."""
     return path.name.startswith(".") or path.name.startswith("_")
+
+
+NON_EPIC_DIRS = frozenset({"doc", "identity"})
+
+
+def is_non_epic_dir(path: Path) -> bool:
+    """Return True for system dirs or reserved non-epic project containers (e.g. 'doc', 'identity')."""
+    return is_system_dir(path) or path.name in NON_EPIC_DIRS
 
 
 # ---------------------------------------------------------------------------
@@ -983,7 +993,7 @@ def resolve_ref(ref: str, board: Path) -> Path:
         projects = [d for d in board.iterdir() if d.is_dir() and not is_system_dir(d)]
         if len(projects) == 1:
             project = projects[0].name
-            epics = [d for d in (board / project).iterdir() if d.is_dir() and not is_system_dir(d)]
+            epics = [d for d in (board / project).iterdir() if d.is_dir() and not is_non_epic_dir(d)]
             if len(epics) == 1:
                 epic = epics[0].name
             else:
@@ -1077,7 +1087,7 @@ def api_scaffold_dag(pattern: str = "agile", goal: str = "", lanes: Optional[lis
     return SCAFFOLD_PATTERNS[pat]
 
 
-def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: Optional[str] = None) -> dict:
+def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: Optional[str] = None, epic_summary: Optional[str] = None, epic_body: Optional[str] = None) -> dict:
     parts = ref.strip().split('/')
     if len(parts) == 2:
         project, epic = parts
@@ -1099,9 +1109,9 @@ def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: 
         raise FileExistsError(f"Ticket already exists: {path}")
 
     proj_md = board / project / "project.md"
-    epic_md = board / project / epic / "epic.md"
-    if not proj_md.exists() or not epic_md.exists():
-        api_init(project, epic, board)
+    if not proj_md.exists():
+        api_init(project, None, board)
+    kb_epic.ensure_epic_ready_for_write(board, project, epic, epic_summary=epic_summary, epic_body=epic_body)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     today = datetime.date.today().isoformat()
@@ -1769,7 +1779,7 @@ def api_overview(board: Path, project: Optional[str] = None, epic: Optional[str]
 
         epics_list = []
         for epic_dir in sorted(proj_dir.iterdir()):
-            if not epic_dir.is_dir() or is_system_dir(epic_dir):
+            if not epic_dir.is_dir() or is_non_epic_dir(epic_dir):
                 continue
             e_slug = epic_dir.name
             if epic and e_slug != epic:
@@ -2110,7 +2120,7 @@ def api_list(
         if project and p_name != project:
             continue
         for e_dir in sorted(p_dir.iterdir()):
-            if not e_dir.is_dir() or is_system_dir(e_dir):
+            if not e_dir.is_dir() or is_non_epic_dir(e_dir):
                 continue
             e_name = e_dir.name
             if epic and e_name != epic:
@@ -2175,7 +2185,7 @@ def api_lint(board: Path) -> dict:
         if not (p_dir / "project.md").exists():
             errors.append(f"{p_dir.name}/: missing project.md")
         for e_dir in sorted(p_dir.iterdir()):
-            if not e_dir.is_dir() or is_system_dir(e_dir):
+            if not e_dir.is_dir() or is_non_epic_dir(e_dir):
                 continue
             if not (e_dir / "epic.md").exists():
                 errors.append(f"{p_dir.name}/{e_dir.name}/: missing epic.md")
@@ -2236,7 +2246,7 @@ def api_board_payload(board: Path) -> dict:
             epics = []
             proj_tickets = []
             for epic_dir in sorted(proj_dir.iterdir()):
-                if not epic_dir.is_dir() or is_system_dir(epic_dir):
+                if not epic_dir.is_dir() or is_non_epic_dir(epic_dir):
                     continue
                 epic_slug = epic_dir.name
                 epic_meta = {}

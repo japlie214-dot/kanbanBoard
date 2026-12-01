@@ -473,7 +473,13 @@ class TestKanbanCore(unittest.TestCase):
             self.assertTrue(valid, f"Pattern '{pat}' failed validation: {msg}")
 
         # 3. Create ticket with default agile scaffolding
-        t = kb.api_create("ux/core/T002", "Scaffolded ticket test", self.board, pattern="agile")
+        t = kb.api_create(
+            "ux/core/T002",
+            "Scaffolded ticket test",
+            self.board,
+            pattern="agile",
+            epic_summary="Scaffolded agile UX validation suite.",
+        )
         self.assertEqual(t["status"], "backlog")
         show = kb.api_show("ux/core/T002", self.board)
         self.assertIn("## Plan (Todo Tree)", show["body"])

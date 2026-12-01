@@ -10,12 +10,10 @@ Enforces three physical invariants:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
 import sys
-from pathlib import Path
 
 PROTECTED_PATH_PATTERNS = [
     re.compile(r"(?:^|[\\/])kanbanboard[\\/]board(?:[\\/]|$)", re.I),
@@ -154,19 +152,30 @@ def evaluate_antigravity(payload: dict) -> tuple[bool, str]:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Kanban PreToolUse Security Guard")
-    parser.add_argument("--client", choices=["claude", "antigravity"], required=True)
-    args = parser.parse_args()
+    client = ""
+    argv = sys.argv[1:]
+    for i, tok in enumerate(argv):
+        if tok == "--client" and i + 1 < len(argv):
+            client = argv[i + 1]
+            break
+        if tok.startswith("--client="):
+            client = tok.split("=", 1)[1]
+            break
+
+    if client not in ("claude", "antigravity"):
+        sys.stderr.write("Usage: guard.py --client <claude|antigravity>\n")
+        sys.exit(2)
 
     raw = sys.stdin.read().strip()
     if not raw:
         sys.exit(0)
+
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError:
         sys.exit(0)
 
-    if args.client == "claude":
+    if client == "claude":
         allowed, reason = evaluate_claude(payload)
         if not allowed:
             out = {

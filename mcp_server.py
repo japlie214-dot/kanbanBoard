@@ -38,9 +38,10 @@ import kb_history
 import kb_qa_otp
 import kb_version
 import kb_identity
+import kb_epic
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "5.0.0"
+SERVER_VERSION = "5.1.0"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({
@@ -99,6 +100,8 @@ TOOLS = [
                 "ref": {"type": "string", "description": "Ticket reference (e.g. web/auth/T001). Optional when creating if project and epic are provided."},
                 "project": {"type": "string", "description": "Project slug (when creating without explicit ref)"},
                 "epic": {"type": "string", "description": "Epic slug (when creating without explicit ref)"},
+                "epic_summary": {"type": "string", "description": "Concrete 1-line epic outcome (>= 12 chars) when creating a ticket in a brand-new epic"},
+                "epic_body": {"type": "string", "description": "Optional markdown body/contracts written to new epic.md"},
                 "title": {"type": "string", "description": "Ticket title (required for action='create')"},
                 "pattern": {
                     "type": "string",
@@ -169,7 +172,7 @@ TOOLS = [
     },
     {
         "name": "kanban_doc",
-        "description": "Read, write, or list project/epic architectural documentation and charters. If 'name' is omitted, automatically defaults to 'epic' (when epic is set) or 'project' (project charter).",
+        "description": "Read, write, or list project/epic architectural documentation and charters. Keep epic.md updated with the epic's outcome, shared contracts, and scope boundaries. If 'name' is omitted, automatically defaults to 'epic' (when epic is set) or 'project' (project charter).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -252,10 +255,11 @@ TOOLS = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["version_history", "bump_version", "doc_config", "identity", "identity_write", "identity_edit", "identity_delete"],
+                    "enum": ["version_history", "bump_version", "doc_config", "identity", "identity_write", "identity_edit", "identity_delete", "epic_list", "epic_complete", "epic_reopen"],
                     "description": "Project action to execute"
                 },
                 "project": {"type": "string", "description": "Project slug"},
+                "epic": {"type": "string", "description": "Epic slug for action='epic_complete' or 'epic_reopen'"},
                 "version": {"type": "string", "description": "Strictly increasing SemVer string (e.g. V1.0.0) for action='bump_version'"},
                 "bumped_by": {"type": "string", "description": "Actor name recording the version bump (default: agent)"},
                 "note": {"type": "string", "description": "Optional release note for version bump"},
@@ -484,7 +488,7 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                     send_tool_result(req_id, "Error: 'title' is required when creating a ticket.", is_error=True)
                     return
                 plan_custom = args.get("plan")
-                res = kb.api_create(ref, title, board, pattern=pattern, plan=plan_custom)
+                res = kb.api_create(ref, title, board, pattern=pattern, plan=plan_custom, epic_summary=args.get("epic_summary"), epic_body=args.get("epic_body"))
                 text = f"Created ticket {res['ref']} in backlog [{res['path']}] with pattern '{pattern}'\n"
                 text += "Use kanban_ticket(action='edit', ref=..., outcome=..., scope=..., plan=..., prove=...) before moving to build."
                 send_tool_result(req_id, text)
@@ -834,6 +838,20 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 res = kb_identity.identity_edit(
                     board, proj, str(args.get("rel_path") or ""), args.get("edits") or []
                 )
+                send_tool_result(req_id, json.dumps(res, indent=2))
+            elif action == "epic_list":
+                if not proj:
+                    send_tool_result(req_id, "Error: 'project' is required for action='epic_list'.", is_error=True)
+                    return
+                res = kb_epic.list_epics(board, proj)
+                send_tool_result(req_id, json.dumps(res, indent=2))
+            elif action in ("epic_complete", "epic_reopen"):
+                ep = str(args.get("epic") or "").strip()
+                if not proj or not ep:
+                    send_tool_result(req_id, f"Error: 'project' and 'epic' are required for action={action!r}.", is_error=True)
+                    return
+                target_state = "completed" if action == "epic_complete" else "active"
+                res = kb_epic.set_epic_state(board, proj, ep, target_state)
                 send_tool_result(req_id, json.dumps(res, indent=2))
             elif action == "identity_delete":
                 if not proj:

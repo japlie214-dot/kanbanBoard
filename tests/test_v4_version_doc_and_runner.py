@@ -135,6 +135,14 @@ class TestV4DocStoreAndSterilizedRunner(unittest.TestCase):
         sec = kb_doc_store.read_section(self.board, "alpha", "auth-flow")
         self.assertNotIn("<script>", sec["tell_html"])
         self.assertNotIn("onclick", sec["tell_html"])
+        self.assertEqual(kb_doc_store.read_section(self.board, "alpha", "auth-flow")["meta"]["tell_version"], "V1.0.0")
+        # Reserved non-epic project containers ('doc', 'identity') must never trigger missing epic.md lint errors
+        import kb
+        (self.board / "alpha" / "project.md").write_text("---\nname: alpha\n---\n# Alpha\n", encoding="utf-8")
+        (self.board / "alpha" / "identity").mkdir(exist_ok=True)
+        (self.board / "alpha" / "identity" / "SOUL.md").write_text("# SOUL\nClean.\n", encoding="utf-8")
+        lint = kb.api_lint(self.board)
+        self.assertEqual(lint["errors"], [], lint)
         # Pluto negative: path traversal slug and project rejected
         with self.assertRaises(ValueError):
             kb_doc_store.validate_slug("../escape")
@@ -200,12 +208,52 @@ class TestV4DocStoreAndSterilizedRunner(unittest.TestCase):
         self.assertEqual(sec["meta"]["tell_version"], "V1.0.0")
 
     def test_agy_stream_json_prefers_result_over_deltas(self):
+        # Legacy delta + message.content shape
         ndjson = "\n".join([
             json.dumps({"event": "delta", "message": {"content": '{"partial":'}}),
             json.dumps({"event": "result", "message": {"content": '{"upsert_sections": []}'}}),
         ])
         extracted = kb_doc_runner._extract_agy_stream_text(ndjson)
         self.assertEqual(kb_doc_runner.extract_json_object(extracted), {"upsert_sections": []})
+
+        # Real agy.exe CLI stream-json format: init + step_update.text_delta + result.response
+        real_ndjson = "\n".join([
+            json.dumps({"event": "init", "conversation_id": "abc", "init": {"model": "gemini-4-hydrogen-medium"}}),
+            json.dumps({"event": "step_update", "step_update": {"step_index": 0, "state": "DONE", "step_type": "user_input"}}),
+            json.dumps({"event": "step_update", "step_update": {"step_index": 1, "state": "ACTIVE", "step_type": "agent_response", "text_delta": '{"upsert_'}}),
+            json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": '{"upsert_sections": [{"slug": "real-ok"}]}'}}),
+        ])
+        extracted_real = kb_doc_runner._extract_agy_stream_text(real_ndjson)
+        self.assertEqual(kb_doc_runner.extract_json_object(extracted_real), {"upsert_sections": [{"slug": "real-ok"}]})
+
+        # Real agy step_update accumulation when final result omits response
+        delta_only = "\n".join([
+            json.dumps({"event": "init", "conversation_id": "abc"}),
+            json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": '{"ok": '}}),
+            json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "true}"}}),
+        ])
+        self.assertEqual(kb_doc_runner.extract_json_object(kb_doc_runner._extract_agy_stream_text(delta_only)), {"ok": True})
+
+        # Pluto negative: print_timeout raises TimeoutError instead of returning partial output
+        timeout_ndjson = "\n".join([
+            json.dumps({"event": "init", "conversation_id": "abc"}),
+            json.dumps({"event": "result", "result": {"status": "FAILED", "finished_reason": "print_timeout", "response": '{"partial":'}}),
+        ])
+        with self.assertRaises(TimeoutError):
+            kb_doc_runner._extract_agy_stream_text(timeout_ndjson)
+
+    def test_detailed_attempts_preserve_stderr_tail_on_double_failure(self):
+        cfg = kb_doc_store.load_effective_config(self.board, "alpha")
+        long_banner = ("x" * 350) + "\nACTUAL_CODEX_TAIL_ERROR: invalid auth"
+        def fail_both(inv, timeout):
+            if inv["backend"] == "agy":
+                return 0, json.dumps({"event": "init", "init": {}}), ""
+            return 1, "", long_banner
+
+        with self.assertRaises(kb_doc_runner.KbDocRunnerError) as ctx:
+            kb_doc_runner._run_with_fallback_detailed(self.board, cfg, "hello", executor=fail_both)
+        self.assertEqual(len(ctx.exception.attempts), 2)
+        self.assertIn("ACTUAL_CODEX_TAIL_ERROR", str(ctx.exception))
 
 
 class TestV4McpViewerAndCspIntegration(unittest.TestCase):

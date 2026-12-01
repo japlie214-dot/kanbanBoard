@@ -12,7 +12,9 @@ Guarantees:
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 import threading
 import time
@@ -20,6 +22,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+import kb_doc_store
 
 RATE_LIMIT_RE = re.compile(
     r"(429|rate[\s_-]*limit|quota|usage[\s_-]*limit|too many requests|overloaded|capacity|temporarily unavailable)",
@@ -32,6 +36,50 @@ _GLOBAL_LOCK = threading.Lock()
 _WORKER_THREAD: Optional[threading.Thread] = None
 _WORKER_BOARD: Optional[Path] = None
 _WORKER_STOP = threading.Event()
+_WORKER_WAKE = threading.Event()
+
+
+@contextlib.contextmanager
+def _queue_lock(board: Path, stale_seconds: float = 30.0, timeout_seconds: float = 5.0):
+    """Thread + cross-process atomic lock around board/_doc_queue.jsonl mutations."""
+    lock_file = board / "_doc_queue.lock"
+    with _GLOBAL_LOCK:
+        board.mkdir(parents=True, exist_ok=True)
+        deadline = time.monotonic() + timeout_seconds
+        fd: Optional[int] = None
+        while fd is None:
+            try:
+                fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                try:
+                    age = time.time() - lock_file.stat().st_mtime
+                    if age > stale_seconds:
+                        lock_file.unlink(missing_ok=True)
+                        continue
+                except OSError:
+                    pass
+                if time.monotonic() >= deadline:
+                    # Force-clear hung lock so queue never wedges permanently
+                    lock_file.unlink(missing_ok=True)
+                    fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                    break
+                time.sleep(0.02)
+        try:
+            os.write(fd, f"{os.getpid()}\n".encode("ascii", errors="ignore"))
+        except OSError:
+            pass
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            yield
+        finally:
+            try:
+                lock_file.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def _now() -> datetime:
@@ -92,7 +140,7 @@ def _save_jobs(board: Path, jobs: list[dict[str, Any]]) -> None:
 
 def recover_interrupted_jobs(board: Path) -> int:
     """On startup, reset any crashed `running` jobs back to `queued` so no work is lost."""
-    with _GLOBAL_LOCK:
+    with _queue_lock(board):
         jobs = _load_jobs(board)
         recovered = 0
         for j in jobs:
@@ -126,7 +174,7 @@ def enqueue_job(
     if m == "show" and not slug:
         raise ValueError("SHOW job requires a section slug.")
 
-    with _GLOBAL_LOCK:
+    with _queue_lock(board):
         jobs = _load_jobs(board)
         now_s = _iso()
 
@@ -140,12 +188,14 @@ def enqueue_job(
                     j["updated_at"] = now_s
                     j["coalesced"] = int(j.get("coalesced", 0)) + 1
                     _save_jobs(board, jobs)
+                    _WORKER_WAKE.set()
                     return j
 
         # Deduplicate identical queued SHOW job for same project+slug
         if m == "show":
             for j in jobs:
                 if j.get("project") == project and j.get("mode") == "show" and j.get("slug") == slug and j.get("status") in ("queued", "running"):
+                    _WORKER_WAKE.set()
                     return j
 
         job = {
@@ -160,17 +210,19 @@ def enqueue_job(
             "retries": 0,
             "next_retry_at": None,
             "last_error": None,
+            "attempts": [],
             "created_at": now_s,
             "updated_at": now_s,
         }
         jobs.append(job)
         _save_jobs(board, jobs)
+        _WORKER_WAKE.set()
         return job
 
 
 def retry_job_now(board: Path, job_id: str) -> Optional[dict[str, Any]]:
     """Reset a deferred or failed job back to `queued` immediately."""
-    with _GLOBAL_LOCK:
+    with _queue_lock(board):
         jobs = _load_jobs(board)
         for j in jobs:
             if j.get("id") == job_id and j.get("status") in ("deferred", "failed"):
@@ -178,26 +230,74 @@ def retry_job_now(board: Path, job_id: str) -> Optional[dict[str, Any]]:
                 j["next_retry_at"] = None
                 j["updated_at"] = _iso()
                 _save_jobs(board, jobs)
+                _WORKER_WAKE.set()
                 return j
     return None
 
 
 def get_queue_status(board: Path, project: Optional[str] = None) -> dict[str, Any]:
-    with _GLOBAL_LOCK:
+    with _queue_lock(board):
         jobs = _load_jobs(board)
     if project:
         jobs = [j for j in jobs if j.get("project") == project]
     running = [j for j in jobs if j.get("status") == "running"]
     queued = [j for j in jobs if j.get("status") == "queued"]
     deferred = [j for j in jobs if j.get("status") == "deferred"]
-    recent = list(reversed(jobs[-20:]))
+    failed = [j for j in jobs if j.get("status") == "failed"]
+    done = [j for j in jobs if j.get("status") == "done"]
+    recent = list(reversed(jobs[-30:]))
     return {
         "ok": True,
         "running": running,
         "queued_count": len(queued),
         "deferred_count": len(deferred),
+        "failed_count": len(failed),
+        "done_count": len(done),
         "busy": bool(running),
         "jobs": recent,
+    }
+
+
+def list_all_runs(board: Path, project: Optional[str] = None, limit: int = 80) -> list[dict[str, Any]]:
+    """Aggregate execution logs from `board/<project>/doc/runs.jsonl` across all projects."""
+    if project:
+        runs = kb_doc_store.list_runs(board, project, limit=limit)
+        for r in runs:
+            r.setdefault("project", project)
+        return runs
+    all_runs: list[dict[str, Any]] = []
+    if not board.is_dir():
+        return []
+    for pdir in board.iterdir():
+        if not pdir.is_dir() or pdir.name.startswith((".", "_")):
+            continue
+        runs_file = pdir / "doc" / "runs.jsonl"
+        if not runs_file.is_file():
+            continue
+        for line in runs_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+                if isinstance(rec, dict):
+                    rec.setdefault("project", pdir.name)
+                    all_runs.append(rec)
+            except json.JSONDecodeError:
+                continue
+    all_runs.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
+    return all_runs[:max(1, int(limit))]
+
+
+def list_all_logs(board: Path, project: Optional[str] = None, limit: int = 80) -> dict[str, Any]:
+    """Return combined queue jobs + detailed run logs for Boss inspection."""
+    q = get_queue_status(board, project=project)
+    runs = list_all_runs(board, project=project, limit=limit)
+    return {
+        "ok": True,
+        "project": project or "all",
+        "queue": q,
+        "runs": runs,
     }
 
 
@@ -211,7 +311,7 @@ def process_next_job(
     chosen_id: Optional[str] = None
     chosen_copy: Optional[dict[str, Any]] = None
 
-    with _GLOBAL_LOCK:
+    with _queue_lock(board):
         jobs = _load_jobs(board)
         # Strict global single-worker invariant: if any job is already running, do nothing
         if any(j.get("status") == "running" for j in jobs):
@@ -247,19 +347,21 @@ def process_next_job(
         err = str(exc)
 
     fin_now = now or _now()
-    with _GLOBAL_LOCK:
+    with _queue_lock(board):
         jobs = _load_jobs(board)
         updated: Optional[dict[str, Any]] = None
         for j in jobs:
             if j.get("id") != chosen_id:
                 continue
             j["updated_at"] = _iso(fin_now)
+            if res.get("attempts"):
+                j["attempts"] = list(res["attempts"])
             if ok:
                 j["status"] = "done"
                 j["last_error"] = None
-                j["result"] = {k: res.get(k) for k in ("run_id", "backend_used", "fallback_used", "duration_ms") if k in res}
+                j["result"] = {k: res.get(k) for k in ("run_id", "backend_used", "fallback_used", "duration_ms", "upserted", "deleted") if k in res}
             else:
-                j["last_error"] = err[:400]
+                j["last_error"] = err[:1200]
                 retries = int(j.get("retries", 0))
                 if is_rate_limit_error(err) and retries < MAX_RETRIES:
                     delay = BACKOFF_SECONDS[min(retries, len(BACKOFF_SECONDS) - 1)]
@@ -278,6 +380,7 @@ def stop_background_worker(timeout: float = 2.0) -> None:
     """Signal the singleton background queue worker thread to stop and wait briefly."""
     global _WORKER_THREAD, _WORKER_BOARD
     _WORKER_STOP.set()
+    _WORKER_WAKE.set()
     t = _WORKER_THREAD
     if t is not None and t.is_alive():
         t.join(timeout=timeout)
@@ -295,10 +398,12 @@ def start_background_worker(
     resolved = board.resolve()
     if _WORKER_THREAD is not None and _WORKER_THREAD.is_alive():
         if _WORKER_BOARD == resolved:
+            _WORKER_WAKE.set()
             return
         stop_background_worker()
     recover_interrupted_jobs(board)
     _WORKER_STOP.clear()
+    _WORKER_WAKE.clear()
     _WORKER_BOARD = resolved
 
     def _loop() -> None:
@@ -306,9 +411,11 @@ def start_background_worker(
             try:
                 ran = process_next_job(board, runner_fn)
                 if ran is None:
-                    _WORKER_STOP.wait(poll_seconds)
+                    _WORKER_WAKE.wait(poll_seconds)
+                    _WORKER_WAKE.clear()
             except Exception:
-                _WORKER_STOP.wait(poll_seconds)
+                _WORKER_WAKE.wait(poll_seconds)
+                _WORKER_WAKE.clear()
 
     _WORKER_THREAD = threading.Thread(target=_loop, name="kb-doc-queue-worker", daemon=True)
     _WORKER_THREAD.start()

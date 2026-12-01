@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -178,12 +179,21 @@ def _close_windows_job(job: Optional[int]) -> None:
             pass
 
 
+class KbDocRunnerError(RuntimeError):
+    """Raised when primary and fallback kb-doc backends fail; retains per-attempt diagnostics."""
+
+    def __init__(self, message: str, attempts: Optional[list[dict[str, Any]]] = None):
+        super().__init__(message)
+        self.attempts = list(attempts or [])
+
+
 def _extract_agy_stream_text(stdout: str) -> str:
     """Extract assistant text from Antigravity `--output-format stream-json` NDJSON."""
     result_chunks: list[str] = []
     assistant_chunks: list[str] = []
     delta_chunks: list[str] = []
     plain_chunks: list[str] = []
+    saw_json_event = False
     for line in (stdout or "").splitlines():
         line = line.strip()
         if not line:
@@ -194,7 +204,30 @@ def _extract_agy_stream_text(stdout: str) -> str:
             plain_chunks.append(line)
             continue
         if isinstance(ev, dict):
+            saw_json_event = True
             ev_name = str(ev.get("event") or ev.get("type") or "").lower()
+            if ev_name == "result":
+                res_obj = ev.get("result")
+                if isinstance(res_obj, dict):
+                    fin_reason = str(res_obj.get("finished_reason") or "").strip().lower()
+                    res_status = str(res_obj.get("status") or "").strip().upper()
+                    if fin_reason == "print_timeout":
+                        raise TimeoutError("agy hit --print-timeout with turn still in progress (partial output discarded).")
+                    if res_status and res_status not in ("SUCCESS", "OK"):
+                        raise RuntimeError(f"agy result status={res_status} reason={fin_reason or 'unknown'}")
+                    if isinstance(res_obj.get("response"), str) and res_obj["response"]:
+                        result_chunks.append(res_obj["response"])
+                        continue
+
+            if ev_name == "step_update":
+                step = ev.get("step_update")
+                if isinstance(step, dict):
+                    stype = str(step.get("step_type") or "").lower()
+                    delta = step.get("text_delta")
+                    if stype in ("agent_response", "") and isinstance(delta, str) and delta:
+                        delta_chunks.append(delta)
+                    continue
+
             msg = ev.get("message")
             txt = ""
             if isinstance(msg, dict) and isinstance(msg.get("content"), str):
@@ -219,7 +252,7 @@ def _extract_agy_stream_text(stdout: str) -> str:
         return "".join(delta_chunks).strip()
     if plain_chunks:
         return "\n".join(plain_chunks).strip()
-    return (stdout or "").strip()
+    return "" if saw_json_event else (stdout or "").strip()
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
@@ -241,6 +274,25 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     return obj
 
 
+_ACTIVE_PROCS_LOCK = threading.Lock()
+_ACTIVE_PROCS: set[subprocess.Popen] = set()
+
+
+def terminate_active_processes() -> int:
+    """Terminate any in-flight kb-doc CLI subprocesses cleanly on server shutdown."""
+    with _ACTIVE_PROCS_LOCK:
+        procs = list(_ACTIVE_PROCS)
+    killed = 0
+    for proc in procs:
+        if proc.poll() is None:
+            try:
+                proc.kill()
+                killed += 1
+            except Exception:
+                pass
+    return killed
+
+
 def _default_subprocess_executor(inv: dict[str, Any], timeout_seconds: int) -> tuple[int, str, str]:
     argv = list(inv["argv"])
     resolved = shutil.which(argv[0])
@@ -256,6 +308,8 @@ def _default_subprocess_executor(inv: dict[str, Any], timeout_seconds: int) -> t
         shell=False,
     )
     job = _attach_windows_kill_job(proc)
+    with _ACTIVE_PROCS_LOCK:
+        _ACTIVE_PROCS.add(proc)
     try:
         out_b, err_b = proc.communicate(input=inv["stdin_bytes"], timeout=timeout_seconds + 15)
         return proc.returncode, out_b.decode("utf-8", errors="replace"), err_b.decode("utf-8", errors="replace")
@@ -264,24 +318,37 @@ def _default_subprocess_executor(inv: dict[str, Any], timeout_seconds: int) -> t
         proc.communicate()
         return 124, "", f"Timed out after {timeout_seconds}s"
     finally:
+        with _ACTIVE_PROCS_LOCK:
+            _ACTIVE_PROCS.discard(proc)
         _close_windows_job(job)
 
 
-def _run_with_fallback(
+def _summarize_failure_tail(stderr: str, stdout: str, max_chars: int = 700) -> str:
+    err_txt = (stderr or "").strip()
+    if err_txt:
+        return err_txt[-max_chars:] if len(err_txt) > max_chars else err_txt
+    out_txt = (stdout or "").strip()
+    if out_txt:
+        return out_txt[-400:] if len(out_txt) > 400 else out_txt
+    return "no stderr/stdout captured"
+
+
+def _run_with_fallback_detailed(
     board: Path,
     cfg: dict[str, Any],
     prompt: str,
     executor: Optional[Callable[[dict[str, Any], int], tuple[int, str, str]]] = None,
-) -> tuple[dict[str, Any], str, bool]:
-    """Execute sterilized primary backend; on error/timeout/invalid JSON, retry once on fallback."""
+) -> tuple[dict[str, Any], str, bool, list[dict[str, Any]]]:
+    """Execute sterilized primary backend; retry once on fallback, retaining full attempt logs."""
     exec_fn = executor or _default_subprocess_executor
     timeout = int(cfg.get("timeout_seconds", 150))
-    attempts = [
+    attempts_cfg = [
         (cfg["primary_backend"], cfg["primary_model"], False),
         (cfg["fallback_backend"], cfg["fallback_model"], True),
     ]
-    last_err = "unknown error"
-    for backend, model, is_fallback in attempts:
+    attempt_logs: list[dict[str, Any]] = []
+    for backend, model, is_fallback in attempts_cfg:
+        t0 = time.monotonic()
         inv = build_cli_invocation(
             backend=backend,
             model=model,
@@ -292,17 +359,63 @@ def _run_with_fallback(
         )
         try:
             rc, stdout, stderr = exec_fn(inv, timeout)
+            dur_ms = int((time.monotonic() - t0) * 1000)
             if rc != 0:
-                last_err = f"{backend} exited {rc}: {stderr[:300]}"
+                detail = _summarize_failure_tail(stderr, stdout)
+                err_msg = f"{backend} ({model}) exited {rc}: {detail}"
+                attempt_logs.append({
+                    "backend": backend,
+                    "model": model,
+                    "is_fallback": is_fallback,
+                    "rc": rc,
+                    "duration_ms": dur_ms,
+                    "error": err_msg,
+                })
                 continue
             raw_text = _extract_agy_stream_text(stdout) if backend == "agy" else stdout
             parsed = extract_json_object(raw_text)
-            return parsed, backend, is_fallback
+            attempt_logs.append({
+                "backend": backend,
+                "model": model,
+                "is_fallback": is_fallback,
+                "rc": 0,
+                "duration_ms": dur_ms,
+                "error": None,
+            })
+            return parsed, backend, is_fallback, attempt_logs
         except FileNotFoundError as exc:
-            last_err = f"{backend} binary not found: {exc}"
+            err_msg = f"{backend} binary not found: {exc}"
+            attempt_logs.append({
+                "backend": backend,
+                "model": model,
+                "is_fallback": is_fallback,
+                "rc": None,
+                "duration_ms": int((time.monotonic() - t0) * 1000),
+                "error": err_msg,
+            })
         except Exception as exc:
-            last_err = f"{backend} failed: {exc}"
-    raise RuntimeError(f"Both kb-doc backends failed. Last error: {last_err}")
+            err_msg = f"{backend} ({model}) failed: {exc}"
+            attempt_logs.append({
+                "backend": backend,
+                "model": model,
+                "is_fallback": is_fallback,
+                "rc": None,
+                "duration_ms": int((time.monotonic() - t0) * 1000),
+                "error": err_msg,
+            })
+    summary = " | ".join(a["error"] for a in attempt_logs if a.get("error")) or "unknown error"
+    raise KbDocRunnerError(f"Both kb-doc backends failed: {summary}", attempts=attempt_logs)
+
+
+def _run_with_fallback(
+    board: Path,
+    cfg: dict[str, Any],
+    prompt: str,
+    executor: Optional[Callable[[dict[str, Any], int], tuple[int, str, str]]] = None,
+) -> tuple[dict[str, Any], str, bool]:
+    """Execute sterilized primary backend; on error/timeout/invalid JSON, retry once on fallback."""
+    parsed, backend, is_fallback, _ = _run_with_fallback_detailed(board, cfg, prompt, executor=executor)
+    return parsed, backend, is_fallback
 
 
 
@@ -400,7 +513,7 @@ def run_tell_update(
     prompt = build_tell_prompt(board, project, version, shipped_tickets)
 
     try:
-        payload, backend_used, fallback_used = _run_with_fallback(board, cfg, prompt, executor=executor)
+        payload, backend_used, fallback_used, attempts = _run_with_fallback_detailed(board, cfg, prompt, executor=executor)
         upserted: list[str] = []
         for sec in payload.get("upsert_sections") or []:
             kb_doc_v401.snapshot_section(board, project, sec["slug"])
@@ -448,6 +561,7 @@ def run_tell_update(
             "upserted": upserted,
             "deleted": deleted,
             "resolved_feedback": resolved_fb,
+            "attempts": attempts,
             "duration_ms": dur_ms,
         }
         kb_doc_store.append_run_log(board, project, rec)
@@ -461,6 +575,7 @@ def run_tell_update(
             "version": version,
             "status": "error",
             "error": str(exc),
+            "attempts": getattr(exc, "attempts", []),
             "duration_ms": dur_ms,
         }
         kb_doc_store.append_run_log(board, project, rec)
@@ -482,7 +597,7 @@ def run_show_generate(
     prompt = build_show_prompt(board, project, slug)
 
     try:
-        payload, backend_used, fallback_used = _run_with_fallback(board, cfg, prompt, executor=executor)
+        payload, backend_used, fallback_used, attempts = _run_with_fallback_detailed(board, cfg, prompt, executor=executor)
         show_js = str(payload.get("show_js") or "").strip()
         if not show_js:
             raise ValueError("kb-doc returned empty show_js.")
@@ -517,6 +632,7 @@ def run_show_generate(
             "fallback_used": fallback_used,
             "status": "ok",
             "resolved_feedback": resolved_fb,
+            "attempts": attempts,
             "duration_ms": dur_ms,
         }
         kb_doc_store.append_run_log(board, project, rec)
@@ -531,6 +647,7 @@ def run_show_generate(
             "version": version,
             "status": "error",
             "error": str(exc),
+            "attempts": getattr(exc, "attempts", []),
             "duration_ms": dur_ms,
         }
         kb_doc_store.append_run_log(board, project, rec)

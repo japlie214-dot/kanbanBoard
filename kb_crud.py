@@ -10,6 +10,8 @@ Stdlib-only module designed for KanbanBoard:
 """
 from __future__ import annotations
 
+import kb_epic
+
 import json
 import math
 import re
@@ -267,6 +269,7 @@ def api_rehome(
     if str(meta.get("status") or "").lower() == "done":
         raise PermissionError("Cannot rehome a certified 'done' ticket (would invalidate its HMAC signature).")
 
+    kb_epic.ensure_rehome_epic_allowed(board, target_proj, target_epic)
     dst_dir = board / target_proj / target_epic
     dst_dir.mkdir(parents=True, exist_ok=True)
     dst = dst_dir / src.name

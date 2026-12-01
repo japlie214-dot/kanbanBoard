@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.0.0"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.1.0"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -34,6 +34,7 @@ import kb
 import kb_cases
 import kb_version
 import kb_identity
+import kb_epic
 import kb_doc_store
 import kb_doc_runner
 import kb_doc_queue
@@ -309,7 +310,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/5.0.0"
+    server_version = "KanbanViewer/5.1.0"
     sys_version = ""
     timeout = 15
 
@@ -435,7 +436,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json(500, {"ok": False, "error": f"server error: {e}"}, False)
 
-        if path in ("/api/version/bump", "/api/doc/config", "/api/doc/feedback", "/api/doc/show/generate", "/api/doc/tell/refresh", "/api/doc/revert", "/api/doc/queue/retry", "/api/case/reply"):
+        if path in ("/api/version/bump", "/api/doc/config", "/api/doc/feedback", "/api/doc/show/generate", "/api/doc/tell/refresh", "/api/doc/revert", "/api/doc/queue/retry", "/api/case/reply", "/api/epic/state"):
             ctype = (self.headers.get("Content-Type") or "").lower()
             if not ctype.startswith("application/json"):
                 return self._json(415, {"ok": False, "error": "Content-Type must be application/json"}, False)
@@ -457,6 +458,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                     res = kb_version.bump_project_version(self.server.board, proj, ver, bumped_by=by, note=note)
                     cfg = kb_doc_store.load_effective_config(self.server.board, proj)
                     if cfg.get("auto_tell_on_bump", True):
+                        kb_doc_queue.start_background_worker(self.server.board, kb_doc_runner.run_queued_job)
                         res["job"] = kb_doc_queue.enqueue_job(
                             self.server.board,
                             project=proj,
@@ -488,16 +490,38 @@ class KanbanHandler(BaseHTTPRequestHandler):
                     vstate = kb_version.load_version_state(self.server.board, proj)
                     if vstate.get("version") == "V0.0.0":
                         return self._json(400, {"ok": False, "error": "Bump version past V0.0.0 first."}, False)
-                    job = kb_doc_queue.enqueue_job(self.server.board, project=proj, mode="tell", version=vstate["version"], reason="boss_feedback_refresh")
+                    hist = vstate.get("history") or []
+                    latest_tickets = list((hist[-1] or {}).get("tickets") or []) if hist else []
+                    kb_doc_queue.start_background_worker(self.server.board, kb_doc_runner.run_queued_job)
+                    job = kb_doc_queue.enqueue_job(
+                        self.server.board,
+                        project=proj,
+                        mode="tell",
+                        version=vstate["version"],
+                        shipped_tickets=payload.get("shipped_tickets") or latest_tickets,
+                        reason="boss_feedback_refresh",
+                    )
                     return self._json(202, {"ok": True, "job": job}, False)
                 if path == "/api/doc/revert":
                     res = kb_doc_v401.revert_section(self.server.board, str(payload.get("project") or "").strip(), str(payload.get("slug") or "").strip(), payload.get("snapshot_id"))
                     return self._json(200, res, False)
                 if path == "/api/doc/queue/retry":
+                    kb_doc_queue.start_background_worker(self.server.board, kb_doc_runner.run_queued_job)
                     job = kb_doc_queue.retry_job_now(self.server.board, str(payload.get("job_id") or "").strip())
                     if not job:
                         return self._json(404, {"ok": False, "error": "job not found or not retryable"}, False)
                     return self._json(200, {"ok": True, "job": job}, False)
+                if path == "/api/epic/state":
+                    proj = str(payload.get("project") or "").strip()
+                    ep = str(payload.get("epic") or "").strip()
+                    st = str(payload.get("state") or "").strip()
+                    try:
+                        res = kb_epic.set_epic_state(self.server.board, proj, ep, st)
+                        self.server.cache.invalidate()
+                        return self._json(200, res, False)
+                    except (ValueError, FileNotFoundError) as e:
+                        return self._json(400, {"ok": False, "error": str(e)}, False)
+
                 if path == "/api/case/reply":
                     cid = str(payload.get("id") or "").strip()
                     author = str(payload.get("author") or "Boss").strip()
@@ -508,6 +532,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                     proj = str(payload.get("project") or "").strip()
                     slug = str(payload.get("slug") or "").strip()
                     kb_doc_store.read_section(self.server.board, proj, slug)
+                    kb_doc_queue.start_background_worker(self.server.board, kb_doc_runner.run_queued_job)
                     job = kb_doc_queue.enqueue_job(
                         self.server.board,
                         project=proj,
@@ -547,7 +572,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "5.0.0",
+                    "version": "5.1.0",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -614,16 +639,27 @@ class KanbanHandler(BaseHTTPRequestHandler):
 
         if path == "/api/doc/config":
             proj = (qs.get("project") or [""])[0].strip() or None
-            return self._json(200, {
-                "ok": True,
-                "global": kb_doc_store.load_global_config(self.server.board),
-                "effective": kb_doc_store.load_effective_config(self.server.board, proj),
-                "runs": kb_doc_store.list_runs(self.server.board, proj) if proj else [],
-            }, head)
+            try:
+                return self._json(200, {
+                    "ok": True,
+                    "global": kb_doc_store.load_global_config(self.server.board),
+                    "effective": kb_doc_store.load_effective_config(self.server.board, proj),
+                    "runs": kb_doc_queue.list_all_runs(self.server.board, project=proj, limit=25),
+                }, head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/status":
             proj = (qs.get("project") or [""])[0].strip() or None
             return self._json(200, kb_doc_queue.get_queue_status(self.server.board, project=proj), head)
+
+        if path == "/api/doc/logs":
+            proj = (qs.get("project") or [""])[0].strip() or None
+            try:
+                limit = max(1, min(200, int((qs.get("limit") or ["80"])[0] or 80)))
+                return self._json(200, kb_doc_queue.list_all_logs(self.server.board, project=proj, limit=limit), head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/snapshots":
             proj = (qs.get("project") or [""])[0].strip()
@@ -743,6 +779,16 @@ class KanbanHandler(BaseHTTPRequestHandler):
         if path.startswith("/identity/"):
             return self._send(200, '<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Project Identity — KanbanBoard</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"/><link rel="stylesheet" href="/assets/v500_identity.css"/></head><body><header class="v5-topbar"><div class="v5-brand"><a class="v5-mark" href="/" title="Back to Board"><img src="/assets/logo.svg" alt="KanbanBoard" width="28" height="28" class="v5-logo-img"/></a><div class="v5-crumb">board / <strong id="v5-crumb-proj">project</strong> / identity</div></div><nav class="v5-tabs" id="v5-tabs" role="tablist"></nav><button type="button" id="v5-btn-theme" class="v5-pill">◐ Dark / Light</button></header><main class="v5-wrap" id="v5-main"></main><div id="v5-toast" class="v5-toast v5-hidden"></div><script src="/assets/v500_identity.js" defer></script></body></html>'.encode("utf-8"), "text/html; charset=utf-8", head)
 
+        if path == "/assets/v510_epics.css":
+            return self._serve_file(REPO_ROOT / "resources" / "v510_epics.css", "text/css; charset=utf-8", head)
+
+        if path == "/api/epics":
+            proj = (qs.get("project") or [""])[0].strip()
+            try:
+                return self._json(200, kb_epic.list_epics(self.server.board, proj), head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
+
         if path == "/api/identity":
             proj = (qs.get("project") or [""])[0].strip()
             try:
@@ -804,7 +850,8 @@ class KanbanServer(ThreadingHTTPServer):
 
     def server_close(self):
         self.closing.set()
-        kb_doc_queue.stop_background_worker(timeout=1.5)
+        kb_doc_runner.terminate_active_processes()
+        kb_doc_queue.stop_background_worker(timeout=2.0)
         try:
             self.shutdown()
         except Exception:
@@ -828,7 +875,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v5.0.0 running at: {url}")
+    print(f"Kanban Board Viewer v5.1.0 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

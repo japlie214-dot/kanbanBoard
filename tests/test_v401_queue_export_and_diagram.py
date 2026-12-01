@@ -245,6 +245,8 @@ class TestV401QueueDiagramExportAndDrift(unittest.TestCase):
         import threading
         import urllib.error
         import urllib.request
+        from unittest.mock import patch
+        import kb_doc_runner
         import viewer
 
         kb_doc_store.upsert_section(
@@ -256,57 +258,94 @@ class TestV401QueueDiagramExportAndDrift(unittest.TestCase):
             tell_html="<article><h2>Overview</h2><p>Strict CSP print test.</p></article>",
             version="V1.0.0",
         )
-        server, port = viewer.find_available_server(self.board, preferred_port=8970)
-        t = threading.Thread(target=server.serve_forever, daemon=True)
-        t.start()
-        base = f"http://127.0.0.1:{port}"
-        try:
-            with urllib.request.urlopen(f"{base}/health") as res:
-                h = json.loads(res.read().decode("utf-8"))
-                self.assertIn(h["version"], ("4.0.1", "4.0.2", "5.0.0"))
+        with patch.object(kb_doc_runner, "run_queued_job", return_value={"ok": True, "run_id": "run-stub", "duration_ms": 1}):
+            server, port = viewer.find_available_server(self.board, preferred_port=8970)
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            base = f"http://127.0.0.1:{port}"
+            try:
+                with urllib.request.urlopen(f"{base}/health") as res:
+                    h = json.loads(res.read().decode("utf-8"))
+                    self.assertIn(h["version"], ("4.0.1", "4.0.2", "5.0.0", "5.1.0"))
 
-            with urllib.request.urlopen(f"{base}/api/doc/export/print.css") as res:
-                self.assertEqual(res.status, 200)
-                self.assertIn("text/css", res.headers.get("Content-Type", ""))
+                with urllib.request.urlopen(f"{base}/api/doc/export/print.css") as res:
+                    self.assertEqual(res.status, 200)
+                    self.assertIn("text/css", res.headers.get("Content-Type", ""))
 
-            with urllib.request.urlopen(f"{base}/api/doc/export/print-html?project=alpha") as res:
-                self.assertEqual(res.status, 200)
-                phtml = res.read().decode("utf-8")
-                self.assertIn("/api/doc/export/print.css", phtml)
-                self.assertNotIn("<style>", phtml)
+                with urllib.request.urlopen(f"{base}/api/doc/export/print-html?project=alpha") as res:
+                    self.assertEqual(res.status, 200)
+                    phtml = res.read().decode("utf-8")
+                    self.assertIn("/api/doc/export/print.css", phtml)
+                    self.assertNotIn("<style>", phtml)
 
-            # Enqueue SHOW -> 202 Accepted cleanly
-            req_show = urllib.request.Request(
-                f"{base}/api/doc/show/generate",
-                data=json.dumps({"project": "alpha", "slug": "overview"}).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Origin": base,
-                    "X-Kanban-CSRF": server.csrf_token,
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req_show) as res:
-                self.assertEqual(res.status, 202)
-                sdata = json.loads(res.read().decode("utf-8"))
-                self.assertEqual(sdata["job"]["mode"], "show")
+                # Enqueue SHOW -> 202 Accepted cleanly
+                req_show = urllib.request.Request(
+                    f"{base}/api/doc/show/generate",
+                    data=json.dumps({"project": "alpha", "slug": "overview"}).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": base,
+                        "X-Kanban-CSRF": server.csrf_token,
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_show) as res:
+                    self.assertEqual(res.status, 202)
+                    sdata = json.loads(res.read().decode("utf-8"))
+                    self.assertEqual(sdata["job"]["mode"], "show")
 
-            # Pluto negative: revert without snapshots returns 400
-            req_rev = urllib.request.Request(
-                f"{base}/api/doc/revert",
-                data=json.dumps({"project": "alpha", "slug": "overview"}).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Origin": base,
-                    "X-Kanban-CSRF": server.csrf_token,
-                },
-                method="POST",
-            )
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(req_rev)
-            self.assertEqual(ctx.exception.code, 400)
-        finally:
-            server.server_close()
+                # Pluto negative: revert without snapshots returns 400
+                req_rev = urllib.request.Request(
+                    f"{base}/api/doc/revert",
+                    data=json.dumps({"project": "alpha", "slug": "overview"}).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": base,
+                        "X-Kanban-CSRF": server.csrf_token,
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_rev)
+                self.assertEqual(ctx.exception.code, 400)
+
+                # Bump version + verify /api/doc/tell/refresh pulls latest shipped tickets & /api/doc/logs returns jobs+runs
+                import kb_version
+                (self.board / "alpha" / "core").mkdir(parents=True, exist_ok=True)
+                (self.board / "alpha" / "core" / "T001.md").write_text("---\ntitle: Core\nstatus: done\n---\n", encoding="utf-8")
+                kb_version.bump_project_version(self.board, "alpha", "V1.0.0", bumped_by="tester")
+                kb_doc_store.append_run_log(
+                    self.board,
+                    "alpha",
+                    {"run_id": "run-1234", "mode": "tell", "version": "V1.0.0", "status": "error", "error": "boom", "duration_ms": 42},
+                )
+
+                req_ref = urllib.request.Request(
+                    f"{base}/api/doc/tell/refresh",
+                    data=json.dumps({"project": "alpha"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "Origin": base, "X-Kanban-CSRF": server.csrf_token},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_ref) as res:
+                    self.assertEqual(res.status, 202)
+                    ref_data = json.loads(res.read().decode("utf-8"))
+                    self.assertEqual(ref_data["job"]["shipped_tickets"], ["alpha/core/T001"])
+
+                with urllib.request.urlopen(f"{base}/api/doc/logs") as res:
+                    logs_data = json.loads(res.read().decode("utf-8"))
+                    self.assertTrue(logs_data["ok"])
+                    self.assertTrue(any(r["run_id"] == "run-1234" for r in logs_data["runs"]))
+                    self.assertIn("failed_count", logs_data["queue"])
+
+                with urllib.request.urlopen(f"{base}/api/doc/config") as res:
+                    gcfg = json.loads(res.read().decode("utf-8"))
+                    self.assertTrue(any(r["run_id"] == "run-1234" for r in gcfg["runs"]))
+
+                with self.assertRaises(urllib.error.HTTPError) as ctx_bad_proj:
+                    urllib.request.urlopen(f"{base}/api/doc/logs?project=..%2Fescape")
+                self.assertEqual(ctx_bad_proj.exception.code, 400)
+            finally:
+                server.server_close()
 
         # Verify strict-CSP discipline and invisible skill migration
         for asset in (

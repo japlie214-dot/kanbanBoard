@@ -8,6 +8,7 @@
   function syncTopbar() {
     const titleEl = document.getElementById("v42-board-title");
     const verBtn = document.getElementById("v42-topbar-ver");
+    const epicsBtn = document.getElementById("v42-epics-top-btn");
     const docsBtn = document.getElementById("v42-docs-top-btn");
     const idBtn = document.getElementById("v42-identity-top-btn");
 
@@ -23,6 +24,7 @@
 
     if (st.activeProject === "all") {
       if (verBtn) verBtn.classList.add("v42-hidden");
+      if (epicsBtn) epicsBtn.classList.add("v42-hidden");
       if (docsBtn) docsBtn.classList.add("v42-hidden");
       if (idBtn) idBtn.classList.add("v42-hidden");
     } else {
@@ -32,6 +34,7 @@
         verBtn.classList.toggle("muted", !ver || ver === "V0.0.0");
         verBtn.classList.remove("v42-hidden");
       }
+      if (epicsBtn) epicsBtn.classList.remove("v42-hidden");
       if (docsBtn) {
         docsBtn.setAttribute("href", docHref);
         docsBtn.classList.remove("v42-hidden");
@@ -59,6 +62,7 @@
     const bTop = document.getElementById("v42-board-topbar");
     const fBar = document.getElementById("v42-filter-bar");
     const cView = document.getElementById("v42-cases-view");
+    const lView = document.getElementById("v42-logs-view");
     const gView = document.getElementById("v42-config-view");
     const hlBar = document.getElementById("v42-highlight-bar");
 
@@ -66,18 +70,23 @@
     if (bTop) bTop.classList.toggle("v42-hidden", viewName !== "board");
     if (fBar) fBar.classList.toggle("v42-hidden", viewName !== "board");
     if (cView) cView.classList.toggle("v42-hidden", viewName !== "cases");
+    if (lView) lView.classList.toggle("v42-hidden", viewName !== "logs");
     if (gView) gView.classList.toggle("v42-hidden", viewName !== "config");
     if (hlBar && viewName !== "board") hlBar.classList.add("v42-hidden");
+    if (viewName !== "logs" && App.stopLogsPoll) App.stopLogsPoll();
 
     const navBoard = document.getElementById("v42-nav-board");
     const navCases = document.getElementById("v42-nav-cases");
+    const navLogs = document.getElementById("v42-nav-logs");
     const navConfig = document.getElementById("v42-nav-config");
     if (navBoard) navBoard.classList.toggle("active", viewName === "board");
     if (navCases) navCases.classList.toggle("active", viewName === "cases");
+    if (navLogs) navLogs.classList.toggle("active", viewName === "logs");
     if (navConfig) navConfig.classList.toggle("active", viewName === "config");
 
     App.renderProjects();
     if (viewName === "cases" && App.renderCasesView) App.renderCasesView();
+    if (viewName === "logs" && App.renderLogsView) App.renderLogsView();
     if (viewName === "config" && App.renderConfigView) App.renderConfigView();
   }
 
@@ -111,10 +120,11 @@
         <div id="v42-proj-scroll" class="v42-proj-scroll"><div id="v42-proj-tree" class="v42-proj-tree"></div></div>
         <div class="v42-divider"></div>
         <button type="button" id="v42-nav-cases" class="v42-nav-btn"><span>⚑</span><span class="v42-hide-mini">Cases</span></button>
+        <button type="button" id="v42-nav-logs" class="v42-nav-btn"><span>≡</span><span class="v42-hide-mini">Logs</span></button>
         <button type="button" id="v42-nav-config" class="v42-nav-btn"><span>⚙</span><span class="v42-hide-mini">Config</span></button>
       </nav>
       <div class="v42-sb-foot">
-        <span class="v42-hide-mini">v5.0.0</span>
+        <span class="v42-hide-mini">v5.1.0</span>
         <button type="button" id="v42-btn-theme" class="v42-theme-pill" title="Toggle theme (t)"><span>◐</span><span class="v42-hide-mini">Theme</span></button>
       </div>`;
 
@@ -128,6 +138,7 @@
       <div class="v42-top-left">
         <span id="v42-board-title" class="v42-board-title">All Projects</span>
         <button type="button" id="v42-topbar-ver" class="v42-ver-trigger v42-hidden"></button>
+      <button type="button" id="v42-epics-top-btn" class="v42-pill v42-hidden">Epics ▾</button>
         <a id="v42-docs-top-btn" class="v42-pill v42-hidden" href="#" target="_blank" rel="noopener">Docs ↗</a>
         <a id="v42-identity-top-btn" class="v42-pill v42-hidden" href="#" target="_blank" rel="noopener">Identity ↗</a>
       </div>
@@ -148,6 +159,10 @@
     const casesView = document.createElement("section");
     casesView.id = "v42-cases-view";
     casesView.className = "v42-full-page v42-hidden";
+
+    const logsView = document.createElement("section");
+    logsView.id = "v42-logs-view";
+    logsView.className = "v42-full-page v42-hidden";
 
     const configView = document.createElement("section");
     configView.id = "v42-config-view";
@@ -186,6 +201,7 @@
     mainWrap.appendChild(hlBar);
     mainWrap.appendChild(ws);
     mainWrap.appendChild(casesView);
+    mainWrap.appendChild(logsView);
     mainWrap.appendChild(configView);
     document.body.appendChild(verDrawer);
     document.body.appendChild(hoverCard);
@@ -208,6 +224,7 @@
     });
     sidebar.querySelector("#v42-nav-board").addEventListener("click", () => switchView("board"));
     sidebar.querySelector("#v42-nav-cases").addEventListener("click", () => switchView("cases"));
+    sidebar.querySelector("#v42-nav-logs").addEventListener("click", () => switchView("logs"));
     sidebar.querySelector("#v42-nav-config").addEventListener("click", () => switchView("config"));
     sidebar.querySelector("#v42-btn-theme").addEventListener("click", () => {
       const origThemeBtn = document.getElementById("btn-theme");
@@ -218,6 +235,7 @@
       ["#v42-collapse-btn", "Expand sidebar"],
       ["#v42-nav-board", "Board"],
       ["#v42-nav-cases", "Cases"],
+      ["#v42-nav-logs", "Logs"],
       ["#v42-nav-config", "Config"],
       ["#v42-btn-theme", "Toggle theme (t)"],
     ].forEach(([sel, tip]) => {
@@ -265,7 +283,20 @@
       App.loadProjects();
       syncResetBtn();
     });
-    App.loadProjects();
+    App.loadProjects().then(() => {
+      try {
+        const sp = new URLSearchParams(window.location.search || "");
+        const hash = (window.location.hash || "").replace(/^#/, "").toLowerCase();
+        const viewArg = (sp.get("view") || hash || "").toLowerCase();
+        const projArg = sp.get("project");
+        if (projArg) {
+          st.logsFilter = Object.assign(st.logsFilter || { status: "all", mode: "all", autoRefresh: true }, { project: projArg });
+        }
+        if (viewArg === "logs" || viewArg === "cases" || viewArg === "config") {
+          switchView(viewArg);
+        }
+      } catch (_) {}
+    });
   }
 
   App.syncTopbar = syncTopbar;

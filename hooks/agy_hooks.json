@@ -2,46 +2,46 @@
   "kb-identity-soul": {
     "enabled": true,
     "SessionStart": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer soul --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer soul --harness agy", "timeout": 10 }
     ],
     "PreInvocation": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer soul --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer soul --harness agy", "timeout": 10 }
     ]
   },
   "kb-identity-craft": {
     "enabled": true,
     "SessionStart": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer craft --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer craft --harness agy", "timeout": 10 }
     ],
     "PreInvocation": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer craft --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer craft --harness agy", "timeout": 10 }
     ]
   },
   "kb-identity-voice": {
     "enabled": true,
     "SessionStart": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer voice --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer voice --harness agy", "timeout": 10 }
     ],
     "PreInvocation": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer voice --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer voice --harness agy", "timeout": 10 }
     ]
   },
   "kb-identity-ui": {
     "enabled": true,
     "SessionStart": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer ui --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer ui --harness agy", "timeout": 10 }
     ],
     "PreInvocation": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer ui --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer ui --harness agy", "timeout": 10 }
     ]
   },
   "kb-identity-custom": {
     "enabled": true,
     "SessionStart": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer custom --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer custom --harness agy", "timeout": 10 }
     ],
     "PreInvocation": [
-      { "type": "command", "command": "python kb_identity_hook.py --layer custom --harness agy", "timeout": 10 }
+      { "type": "command", "command": "python -S kb_identity_hook.py --layer custom --harness agy", "timeout": 10 }
     ]
   }
 }

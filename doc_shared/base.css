@@ -432,3 +432,21 @@
   margin-top: 6px;
   font-size: 12px;
 }
+.kb-doc-status-banner.err {
+  border-color: var(--doc-danger-bd);
+  background: var(--doc-danger-bg);
+  color: var(--doc-danger-fg);
+}
+.kb-doc-log-pre {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: var(--doc-surface);
+  color: var(--doc-ink);
+  border: 1px solid var(--doc-line-soft);
+  font-family: var(--doc-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}

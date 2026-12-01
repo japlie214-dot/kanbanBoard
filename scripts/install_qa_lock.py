@@ -97,8 +97,21 @@ def install_agents(sec_file: Path):
         print(f"[OK] Installed kb-qa subagent ({plat}): {dst}")
 
 
+CLAUDE_DENY_RULES = [
+    "Read(**/.qa_secret)",
+    "Read(**/.qa_passkey)",
+    "Read(**/.qa_nonces/**)",
+    "Read(**/agents/kb-qa.md)",
+    "Edit(**/kanbanBoard/board/**)",
+    "Edit(**/.kanban/board/**)",
+    "Write(**/kanbanBoard/board/**)",
+    "Write(**/.kanban/board/**)",
+]
+
+
 def install_antigravity_hook():
     hooks_path = Path.home() / ".gemini" / "config" / "hooks.json"
+    plugin_hooks = Path.home() / ".gemini" / "config" / "plugins" / "kanban-board" / "hooks.json"
     hooks_path.parent.mkdir(parents=True, exist_ok=True)
     existing = {}
     if hooks_path.exists():
@@ -110,15 +123,24 @@ def install_antigravity_hook():
             print(f"[WARN] Backed up malformed hooks.json to {backup}")
             existing = {}
 
+    if plugin_hooks.is_file():
+        removed = existing.pop("kanban-qa-guard", None)
+        if removed is not None:
+            hooks_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8", newline="\n")
+            print(f"[OK] Removed duplicate kanban-qa-guard from {hooks_path} (managed by {plugin_hooks})")
+        else:
+            print(f"[OK] Antigravity PreToolUse guard managed by plugin hook: {plugin_hooks}")
+        return
+
     existing["kanban-qa-guard"] = {
         "enabled": True,
         "PreToolUse": [
             {
-                "matcher": "write_to_file|replace_file_content|multi_replace_file_content|view_file|read_file|write_file|edit_file|run_command|call_mcp_tool",
+                "matcher": "write_to_file|replace_file_content|multi_replace_file_content|view_file|read_file|write_file|edit_file|run_command",
                 "hooks": [
                     {
                         "type": "command",
-                        "command": f'"{sys.executable}" "{GUARD_SCRIPT.as_posix()}" --client antigravity',
+                        "command": f'"{sys.executable}" -S "{GUARD_SCRIPT.as_posix()}" --client antigravity',
                         "timeout": 10,
                     }
                 ],
@@ -127,6 +149,34 @@ def install_antigravity_hook():
     }
     hooks_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"[OK] Merged Antigravity PreToolUse guard into: {hooks_path}")
+
+
+def install_claude_permissions_deny():
+    claude_dir = Path.home() / ".claude"
+    if not claude_dir.exists():
+        return
+    settings_path = claude_dir / "settings.json"
+    settings = {}
+    if settings_path.exists():
+        try:
+            settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            backup = settings_path.with_suffix(".json.bak")
+            shutil.copy2(settings_path, backup)
+            print(f"[WARN] Backed up malformed Claude settings.json to {backup}")
+            settings = {}
+
+    perms = settings.get("permissions")
+    if not isinstance(perms, dict):
+        perms = {}
+    deny = perms.get("deny")
+    if not isinstance(deny, list):
+        deny = []
+    merged = list(dict.fromkeys([*deny, *CLAUDE_DENY_RULES]))
+    perms["deny"] = merged
+    settings["permissions"] = perms
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"[OK] Synced {len(CLAUDE_DENY_RULES)} native permissions.deny rules into: {settings_path}")
 
 
 def install_git_hook(target_repo: Path):
@@ -167,6 +217,7 @@ def main():
     sec_file = ensure_qa_secret()
     install_agents(sec_file)
     install_antigravity_hook()
+    install_claude_permissions_deny()
     if args.install_git_hook:
         install_git_hook(Path(args.install_git_hook).resolve())
 
