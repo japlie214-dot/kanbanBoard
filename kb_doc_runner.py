@@ -357,6 +357,7 @@ def _run_with_fallback_detailed(
             prompt=prompt,
             reasoning_effort=str(cfg.get("fallback_reasoning_effort", "medium")),
         )
+        raw_text = ""
         try:
             rc, stdout, stderr = exec_fn(inv, timeout)
             dur_ms = int((time.monotonic() - t0) * 1000)
@@ -394,7 +395,8 @@ def _run_with_fallback_detailed(
                 "error": err_msg,
             })
         except Exception as exc:
-            err_msg = f"{backend} ({model}) failed: {exc}"
+            tail = f" | raw={raw_text[:200]!r}" if raw_text else ""
+            err_msg = f"{backend} ({model}) failed: {exc}{tail}"
             attempt_logs.append({
                 "backend": backend,
                 "model": model,
@@ -424,6 +426,39 @@ def _append_identity_context(board: Path, project: str, prompt: str) -> str:
     block = kb_identity.build_kb_doc_identity_block(board, project)
     return f"{prompt}\n\n{block}" if block else prompt
 
+def _read_ticket_excerpt(board: Path, ref: str, max_chars: int = 900) -> str:
+    parts = [x for x in (ref or "").strip("/").split("/") if x]
+    if len(parts) != 3:
+        return ""
+    ep_dir = board / parts[0] / parts[1]
+    if not ep_dir.is_dir():
+        return ""
+    tid = parts[2]
+    for p in ep_dir.glob(f"{tid}*.md"):
+        try:
+            txt = p.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+            if txt.startswith("---\n"):
+                end = txt.find("\n---\n", 4)
+                if end != -1:
+                    txt = txt[end + 5:].strip()
+            return txt[:max_chars]
+        except OSError:
+            return ""
+    return ""
+
+
+def _read_epic_summaries(board: Path, project: str, epics: set[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for ep in sorted(epics):
+        ep_md = board / project / ep / "epic.md"
+        if ep_md.is_file():
+            try:
+                out[ep] = ep_md.read_text(encoding="utf-8", errors="replace")[:500]
+            except OSError:
+                pass
+    return out
+
+
 def build_tell_prompt(
     board: Path,
     project: str,
@@ -434,21 +469,29 @@ def build_tell_prompt(
     manifest = kb_doc_store.load_manifest(board, project)
     open_fb = kb_doc_store.list_feedback(board, project, status="open")
     done_tickets = {t["ref"]: t for t in kb_version.scan_project_done_tickets(board, project)}
-    ticket_summaries = [
-        {
+    touched_epics: set[str] = set()
+    ticket_summaries = []
+    for ref in shipped_tickets:
+        if ref not in done_tickets:
+            continue
+        t = done_tickets[ref]
+        touched_epics.add(t["epic"])
+        entry: dict[str, Any] = {
             "ref": ref,
-            "epic": done_tickets[ref]["epic"],
-            "title": done_tickets[ref]["title"],
-            "files": done_tickets[ref]["files"],
-            "cases": done_tickets[ref]["cases"],
+            "epic": t["epic"],
+            "title": t["title"],
+            "files": t["files"],
+            "cases": t["cases"],
         }
-        for ref in shipped_tickets
-        if ref in done_tickets
-    ]
-    bundle = {
+        excerpt = _read_ticket_excerpt(board, ref)
+        if excerpt:
+            entry["details"] = excerpt
+        ticket_summaries.append(entry)
+    bundle: dict[str, Any] = {
         "mode": "TELL",
         "project": project,
         "version": version,
+        "epic_docs": _read_epic_summaries(board, project, touched_epics),
         "shipped_tickets": ticket_summaries,
         "current_manifest": manifest,
         "open_boss_feedback": open_fb,
@@ -460,7 +503,8 @@ def build_tell_prompt(
         project,
         header
         + "You are kb-doc running in TELL mode for a containerized living documentation site.\n"
-        "Update ONLY the sections affected by this version bump (and address open Boss feedback).\n"
+        "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
+        "Account for every shipped ticket and open Boss feedback item by updating ONLY affected subsections.\n"
         "Return STRICT JSON ONLY with schema:\n"
         '{"upsert_sections": [{"slug": "kebab-case", "parent_section": "Subsystem", "title": "...", "summary": "...", '
         '"order": 0, "source_tickets": ["proj/epic/T001"], "stack_diagram": null, "tell_html": "<article>...</article>"}], '
@@ -484,12 +528,12 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         project,
         header
         + "You are kb-doc running in SHOW mode (Boss on-demand).\n"
-        "Generate an interactive 2D Retro Widescreen Cinema (480x270) JavaScript module using "
-        "window.CinemaEngine (integer-snapped flat sprites, 4x4 Bayer dithering, passive annotated "
-        "animation loop by default + physical scrubbers ONLY where manipulation teaches, concrete "
-        "real-world metaphors or mini-UI instead of abstract orbs).\n"
+        "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
+        "Generate an interactive 2D Retro Widescreen Cinema (480x270) ESM module targeting `engine.createCinemaStage(container, { duration, scrubberLabel, beats, render(ctx, s) { ... } })` "
+        "(using ONLY `s.snap`, `s.clamp`, `s.springMove`, `s.springTrack`, `s.stagger`, `s.breathe`, `s.boilStep`, `s.createRNG`, `s.ditherRect`, `s.drawCallout`, `s.drawHudCapsule`, `s.drawScanlinesAndVignette`). "
+        "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes, and concrete real-world metaphors or mini-UI instead of abstract orbs.\n"
         "Return STRICT JSON ONLY with schema:\n"
-        '{"show_js": "export function mountShow(container, engine, meta) { ... }", '
+        '{"show_js": "export function mountShow(container, engine, meta) { ... return engine.createCinemaStage(container, { ... }); }", '
         '"show_subtitle": "Short punchy subtitle", '
         '"show_companion_html": "<p>Short companion takeaway.</p>", '
         '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}]}\n\n'

@@ -40,6 +40,8 @@
     let collapsedGroups = {};
     let activeStage = null;
     let pollTimer = null;
+    let evtSource = null;
+    let wasWorking = false;
 
     function destroyStage() {
       if (activeStage && typeof activeStage.destroy === "function") {
@@ -52,17 +54,128 @@
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     }
 
-    function showBanner(msg, isErr) {
+    function stopEvents() {
+      if (evtSource) {
+        try { evtSource.close(); } catch (_) {}
+        evtSource = null;
+      }
+    }
+
+    function showBanner(msg, isErr, isWip) {
       const el = rootEl.querySelector("#kb-doc-banner");
       if (!el) return;
       if (!msg) {
         el.classList.add("kb-doc-hidden");
+        el.classList.remove("err", "wip");
         el.textContent = "";
         return;
       }
       el.classList.remove("kb-doc-hidden");
       el.classList.toggle("err", Boolean(isErr));
+      el.classList.toggle("wip", Boolean(isWip));
       el.textContent = msg;
+    }
+
+    function getActiveJobs() {
+      if (!queueInfo) return [];
+      const running = Array.isArray(queueInfo.running) ? queueInfo.running : [];
+      const queued = (Array.isArray(queueInfo.jobs) ? queueInfo.jobs : []).filter((j) => j.status === "queued");
+      const seen = new Set();
+      const out = [];
+      for (const j of running.concat(queued)) {
+        if (!j || !j.id || seen.has(j.id)) continue;
+        seen.add(j.id);
+        out.push(j);
+      }
+      return out;
+    }
+
+    function sectionWipInfo(sec) {
+      if (!sec) return null;
+      const jobs = getActiveJobs();
+      if (!jobs.length) return null;
+      for (const j of jobs) {
+        if (String(j.mode || "").toLowerCase() === "show" && j.slug === sec.slug) {
+          return {
+            status: j.status,
+            mode: "show",
+            label: j.status === "running" ? "SHOW WIP" : "SHOW QUEUED",
+          };
+        }
+      }
+      const secTickets = new Set(Array.isArray(sec.source_tickets) ? sec.source_tickets : []);
+      for (const j of jobs) {
+        if (String(j.mode || "").toLowerCase() !== "tell") continue;
+        const shipped = Array.isArray(j.shipped_tickets) ? j.shipped_tickets : [];
+        const touchesTicket = shipped.some((t) => secTickets.has(t));
+        const versionDiff = Boolean(j.version && sec.tell_version !== j.version);
+        if (!secTickets.size || !shipped.length || touchesTicket || versionDiff) {
+          return {
+            status: j.status,
+            mode: "tell",
+            label: j.status === "running" ? "TELL WIP" : "TELL QUEUED",
+          };
+        }
+      }
+      return null;
+    }
+
+    function syncWipIndicators() {
+      const sections = (manifest && manifest.sections) || [];
+      const bySlug = {};
+      sections.forEach((s) => { bySlug[s.slug] = s; });
+
+      rootEl.querySelectorAll(".kb-doc-nav-item").forEach((btn) => {
+        const slug = btn.getAttribute("data-slug");
+        const sec = bySlug[slug];
+        const wip = sectionWipInfo(sec);
+        btn.classList.toggle("wip-running", Boolean(wip && wip.status === "running"));
+        btn.classList.toggle("wip-queued", Boolean(wip && wip.status === "queued"));
+        const existingPill = btn.querySelector(".kb-wip-pill");
+        if (wip) {
+          const pillHtml = `<span class="kb-wip-dot"></span>${esc(wip.label)}`;
+          if (existingPill) {
+            existingPill.className = `kb-wip-pill ${wip.status === "queued" ? "queued" : ""}`;
+            existingPill.innerHTML = pillHtml;
+          } else {
+            const span = document.createElement("span");
+            span.className = `kb-wip-pill ${wip.status === "queued" ? "queued" : ""}`;
+            span.innerHTML = pillHtml;
+            btn.appendChild(span);
+          }
+        } else if (existingPill) {
+          existingPill.remove();
+        }
+      });
+
+      const activeSec = bySlug[activeSlug] || null;
+      const activeWip = sectionWipInfo(activeSec);
+      const genShowBtn = rootEl.querySelector("#kb-btn-gen-show");
+      if (genShowBtn) {
+        const showWip = Boolean(activeWip && activeWip.mode === "show");
+        genShowBtn.classList.toggle("wip-btn", showWip);
+        genShowBtn.textContent = showWip ? "Rendering SHOW…" : "Generate SHOW";
+      }
+      const tellBtn = rootEl.querySelector("#kb-btn-run-tell");
+      if (tellBtn) {
+        const anyTell = getActiveJobs().some((j) => String(j.mode || "").toLowerCase() === "tell");
+        tellBtn.classList.toggle("wip-btn", anyTell);
+        tellBtn.textContent = anyTell ? "↻ TELL WIP…" : "↻ TELL";
+      }
+      if (activeMode === "show" && activeSec && !activeSec.has_show) {
+        const bodyEl = rootEl.querySelector("#kb-doc-body");
+        if (bodyEl) {
+          if (activeWip && activeWip.mode === "show") {
+            bodyEl.innerHTML = `
+              <div class="kb-show-wip-stage">
+                <div class="kb-show-wip-beam"></div>
+                <div class="kb-show-wip-badge"><span class="kb-wip-dot"></span> ${esc(activeWip.label)}</div>
+                <div class="kb-show-wip-title">Rendering 480×270 Retro Cinema for <code>${esc(activeSlug)}</code></div>
+                <div class="kb-show-wip-sub">kb-doc is running in background — switch to TELL or read other sections anytime.</div>
+              </div>`;
+          }
+        }
+      }
     }
 
     function ensureOverridesLink() {
@@ -117,31 +230,49 @@
         const st = await apiJson(`/api/doc/status?project=${encodeURIComponent(project)}`);
         queueInfo = st;
         const latestJob = (st.jobs && st.jobs[0]) || null;
-        if (st.busy || st.queued_count > 0) {
+        const workingNow = Boolean(st.busy || st.queued_count > 0);
+        syncWipIndicators();
+        if (workingNow) {
+          wasWorking = true;
           const run = (st.running && st.running[0]) || null;
-          const label = run ? `Running kb-doc (${run.mode.toUpperCase()}${run.slug ? " · " + run.slug : ""})` : `Queued: ${st.queued_count}`;
-          showBanner(`${label} · Queued: ${st.queued_count} · Deferred: ${st.deferred_count}`, false);
+          const targetTxt = run && run.slug ? ` · ${run.slug}` : "";
+          const label = run ? `kb-doc running ${String(run.mode || "").toUpperCase()}${targetTxt}` : `kb-doc queued (${st.queued_count})`;
+          showBanner(`${label} · Existing sections stay readable while background work completes.`, false, true);
           if (!pollTimer) {
             pollTimer = setInterval(async () => {
               const next = await apiJson(`/api/doc/status?project=${encodeURIComponent(project)}`).catch(() => null);
-              if (next && !next.busy && next.queued_count === 0) {
+              if (!next) return;
+              queueInfo = next;
+              syncWipIndicators();
+              if (!next.busy && next.queued_count === 0) {
                 stopPoll();
+                wasWorking = false;
                 queueInfo = next;
                 const last = (next.jobs && next.jobs[0]) || null;
                 if (last && last.status === "failed") {
-                  showBanner(`kb-doc ${String(last.mode || "").toUpperCase()} failed: ${last.last_error || "check Logs"}`, true);
                   renderShell();
+                  showBanner(`kb-doc ${String(last.mode || "").toUpperCase()} failed: ${last.last_error || "check Logs"}`, true, false);
                 } else {
-                  showBanner("kb-doc finished updating.", false);
                   await loadManifest();
+                  showBanner("kb-doc finished updating.", false, false);
                 }
+              } else {
+                const curRun = (next.running && next.running[0]) || null;
+                const curTarget = curRun && curRun.slug ? ` · ${curRun.slug}` : "";
+                const curLabel = curRun ? `kb-doc running ${String(curRun.mode || "").toUpperCase()}${curTarget}` : `kb-doc queued (${next.queued_count})`;
+                showBanner(`${curLabel} · Existing sections stay readable while background work completes.`, false, true);
               }
-            }, 3000);
+            }, 2500);
           }
+        } else if (wasWorking) {
+          wasWorking = false;
+          stopPoll();
+          await loadManifest();
+          showBanner("kb-doc finished updating.", false, false);
         } else if (st.deferred_count > 0) {
-          showBanner(`${st.deferred_count} kb-doc job(s) deferred due to rate limits; auto-retry scheduled.`, false);
+          showBanner(`${st.deferred_count} kb-doc job(s) deferred due to rate limits; auto-retry scheduled.`, false, false);
         } else if (latestJob && latestJob.status === "failed") {
-          showBanner(`Last kb-doc ${String(latestJob.mode || "").toUpperCase()} run failed (${latestJob.version || ""}): ${String(latestJob.last_error || "").slice(0, 220)}`, true);
+          showBanner(`Last kb-doc ${String(latestJob.mode || "").toUpperCase()} run failed (${latestJob.version || ""}): ${String(latestJob.last_error || "").slice(0, 220)}`, true, false);
         }
       } catch (_) {}
     }
@@ -176,8 +307,11 @@
         const rows = items.map((s, sIdx) => {
           const behind = s.has_show && s.show_version && s.tell_version && s.show_version !== s.tell_version;
           const badge = behind ? `<span class="kb-ver-pill behind">${esc(s.show_version)}</span>` : "";
-          return `<button type="button" class="kb-doc-nav-item ${s.slug === activeSlug ? "active" : ""}" data-slug="${esc(s.slug)}">
-            <span>${String(gIdx + 1).padStart(2, "0")}.${sIdx + 1} ${esc(s.title)}</span>${badge}
+          const wip = sectionWipInfo(s);
+          const wipCls = wip ? (wip.status === "queued" ? " wip-queued" : " wip-running") : "";
+          const wipHtml = wip ? `<span class="kb-wip-pill ${wip.status === "queued" ? "queued" : ""}"><span class="kb-wip-dot"></span>${esc(wip.label)}</span>` : "";
+          return `<button type="button" class="kb-doc-nav-item ${s.slug === activeSlug ? "active" : ""}${wipCls}" data-slug="${esc(s.slug)}">
+            <span>${String(gIdx + 1).padStart(2, "0")}.${sIdx + 1} ${esc(s.title)}</span><span class="kb-nav-pills">${wipHtml}${badge}</span>
           </button>`;
         }).join("");
         return `<div class="kb-doc-group">
@@ -484,7 +618,18 @@
           if (tocEl) tocEl.classList.add("kb-doc-hidden");
           if (!sec.has_show) {
             compEl.classList.add("kb-doc-hidden");
-            bodyEl.innerHTML = `<div class="kb-doc-status-banner">SHOW is on-demand. Click <strong>Generate SHOW</strong> above to queue the 480×270 retro cinema for <code>${esc(slug)}</code>.</div>`;
+            const activeWip = sectionWipInfo(sec);
+            if (activeWip && activeWip.mode === "show") {
+              bodyEl.innerHTML = `
+                <div class="kb-show-wip-stage">
+                  <div class="kb-show-wip-beam"></div>
+                  <div class="kb-show-wip-badge"><span class="kb-wip-dot"></span> ${esc(activeWip.label)}</div>
+                  <div class="kb-show-wip-title">Rendering 480×270 Retro Cinema for <code>${esc(slug)}</code></div>
+                  <div class="kb-show-wip-sub">kb-doc is running in background — switch to TELL or read other sections anytime.</div>
+                </div>`;
+            } else {
+              bodyEl.innerHTML = `<div class="kb-doc-status-banner">SHOW is on-demand. Click <strong>Generate SHOW</strong> above to queue the 480×270 retro cinema for <code>${esc(slug)}</code>.</div>`;
+            }
             return;
           }
           const stageHost = document.createElement("div");
@@ -591,11 +736,18 @@
     readInitialHash();
     ensureOverridesLink();
     loadManifest();
+    try {
+      if (typeof EventSource === "function") {
+        evtSource = new EventSource("/events");
+        evtSource.onmessage = () => { pollQueueStatus(); };
+      }
+    } catch (_) {}
 
     return {
       destroy: function () {
         destroyStage();
         stopPoll();
+        stopEvents();
         window.removeEventListener("keydown", onGlobalKey);
       },
       reload: loadManifest,

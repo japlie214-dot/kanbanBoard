@@ -126,6 +126,8 @@ class TestV402DefaultsAndUI(unittest.TestCase):
                 self.assertIn("/doc-shared/shell.js", doc_html)
                 doc_shell = (ROOT / "doc_shared" / "shell.js").read_text(encoding="utf-8")
                 self.assertIn("/assets/logo.svg", doc_shell)
+                self.assertIn("wip-running", doc_shell)
+                self.assertIn("kb-show-wip-stage", doc_shell)
                 self.assertNotIn("style=", doc_shell)
 
                 with self.assertRaises(HTTPError) as ctx_trav:

@@ -279,11 +279,53 @@
         verDrawer.classList.add("v42-hidden");
       }
     });
+    let wipTimer = null;
+    async function syncDocWipStatus() {
+      try {
+        const q = await App.api("/api/doc/status");
+        const running = Array.isArray(q.running) ? q.running : [];
+        const queued = (Array.isArray(q.jobs) ? q.jobs : []).filter((j) => j.status === "queued");
+        const activeAll = running.concat(queued);
+        const navLogs = document.getElementById("v42-nav-logs");
+        if (navLogs) {
+          navLogs.classList.toggle("v42-nav-wip", activeAll.length > 0);
+          let pill = navLogs.querySelector(".v42-nav-wip-pill");
+          if (activeAll.length > 0) {
+            if (!pill) {
+              pill = document.createElement("span");
+              pill.className = "v42-nav-wip-pill v42-hide-mini";
+              navLogs.appendChild(pill);
+            }
+            pill.textContent = `${activeAll.length} WIP`;
+          } else if (pill) {
+            pill.remove();
+          }
+        }
+        const docsBtn = document.getElementById("v42-docs-top-btn");
+        if (docsBtn) {
+          const projBusy = st.activeProject !== "all" && activeAll.some((j) => j.project === st.activeProject);
+          docsBtn.classList.toggle("v42-docs-wip", projBusy);
+          docsBtn.textContent = projBusy ? "Docs · WIP ↗" : "Docs ↗";
+        }
+        if (activeAll.length > 0 && !wipTimer) {
+          wipTimer = setInterval(syncDocWipStatus, 3000);
+        } else if (activeAll.length === 0 && wipTimer) {
+          clearInterval(wipTimer);
+          wipTimer = null;
+        }
+      } catch (_) {}
+    }
+
     window.addEventListener("kb:board-refreshed", () => {
       App.loadProjects();
       syncResetBtn();
+      syncDocWipStatus();
+    });
+    window.addEventListener("kb:select-project", () => {
+      syncDocWipStatus();
     });
     App.loadProjects().then(() => {
+      syncDocWipStatus();
       try {
         const sp = new URLSearchParams(window.location.search || "");
         const hash = (window.location.hash || "").replace(/^#/, "").toLowerCase();

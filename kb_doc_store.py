@@ -306,6 +306,7 @@ def upsert_section(
         "show_version": meta.get("show_version"),
         "show_updated_at": meta.get("show_updated_at"),
         "has_show": (sec_dir / "show.js").is_file(),
+        "source_tickets": meta.get("source_tickets", []),
     }
     sections.append(entry)
     sections.sort(key=lambda s: (int(s.get("order", 999)), s["slug"]))

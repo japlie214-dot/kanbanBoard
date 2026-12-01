@@ -255,6 +255,18 @@ class TestV4DocStoreAndSterilizedRunner(unittest.TestCase):
         self.assertEqual(len(ctx.exception.attempts), 2)
         self.assertIn("ACTUAL_CODEX_TAIL_ERROR", str(ctx.exception))
 
+        # TELL prompt includes ticket Outcome/body details, epic doc, and zero-tool sandbox rule
+        t_path = _write_ticket(self.board, "alpha", "core", "T001", "Seeded PRNG engine", files=["game.js"])
+        t_path.write_text(
+            "---\nid: T001\ntitle: Seeded PRNG engine\nstatus: done\nfiles: [game.js]\n---\n\n## Outcome\nMulberry PRNG contract.\n",
+            encoding="utf-8",
+        )
+        (self.board / "alpha" / "core" / "epic.md").write_text("---\nsummary: Core game loop\n---\n", encoding="utf-8")
+        tp = kb_doc_runner.build_tell_prompt(self.board, "alpha", "V1.0.0", ["alpha/core/T001"])
+        self.assertIn("Mulberry PRNG contract.", tp)
+        self.assertIn("Core game loop", tp)
+        self.assertIn("Do NOT call any tools", tp)
+
 
 class TestV4McpViewerAndCspIntegration(unittest.TestCase):
     def setUp(self):
