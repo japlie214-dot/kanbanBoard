@@ -33,6 +33,11 @@ def _slugify(text: str, max_len: int = 40) -> str:
     return (slug[:max_len].rstrip("-")) or "case"
 
 
+def _case_num_key(path: Path) -> int:
+    m = re.match(r"^C(\d+)", path.stem)
+    return int(m.group(1)) if m else 0
+
+
 def _next_case_id(board: Path) -> str:
     cdir = cases_root(board)
     highest = 0
@@ -206,11 +211,11 @@ def api_case_create(
 def _find_case_file(case_id: str, board: Path) -> Path:
     cid = case_id.strip().upper()
     cdir = cases_root(board)
-    matches = sorted(cdir.glob(f"{cid}*.md")) if cdir.exists() else []
+    matches = sorted(list(cdir.glob(f"{cid}-*.md")) + ([cdir / f"{cid}.md"] if (cdir / f"{cid}.md").is_file() else [])) if cdir.exists() else []
     if not matches:
         arch = cdir / "_archive"
         if arch.exists():
-            matches = sorted(arch.glob(f"*/{cid}*.md"))
+            matches = sorted(list(arch.glob(f"*/{cid}-*.md")) + list(arch.glob(f"*/{cid}.md")))
     if not matches:
         raise FileNotFoundError(f"Case not found: {case_id}")
     return matches[0]
@@ -307,7 +312,7 @@ def api_case_list(
     cdir = cases_root(board)
     rows: list[dict[str, Any]] = []
     if cdir.exists():
-        for p in sorted(cdir.glob("C*.md"), reverse=True):
+        for p in sorted(cdir.glob("C*.md"), key=_case_num_key, reverse=True):
             try:
                 meta, _ = kb_crud.split_frontmatter(p.read_text(encoding="utf-8"))
             except Exception:

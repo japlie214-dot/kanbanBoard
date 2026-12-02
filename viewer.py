@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.1.0"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.2.0"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -42,6 +42,7 @@ import kb_doc_v401
 import kb_doc_export
 import kb_crud
 import kb_history
+import kb_logs
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 7890
@@ -310,7 +311,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/5.1.0"
+    server_version = "KanbanViewer/5.2.0"
     sys_version = ""
     timeout = 15
 
@@ -335,6 +336,22 @@ class KanbanHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, code: int, obj: dict, head: bool = False):
+        if not head and getattr(self, "command", "") == "POST" and self.server.board.is_dir():
+            try:
+                p = urlsplit(self.path).path
+                ok = 200 <= code < 300
+                kb_logs.emit_event(
+                    self.server.board,
+                    source="viewer",
+                    event=f"http.post.{p.strip('/').replace('/', '.') or 'root'}",
+                    ok=ok,
+                    level="info" if ok else ("warn" if code < 500 else "error"),
+                    summary=f"POST {p} -> {code}" + (f": {obj.get('error')}" if not ok and obj.get("error") else ""),
+                    error=obj.get("error") if not ok else None,
+                    detail={"status": code, "path": p},
+                )
+            except Exception:
+                pass
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self._send(code, body, "application/json; charset=utf-8", head)
 
@@ -572,7 +589,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "5.1.0",
+                    "version": "5.2.0",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -789,6 +806,34 @@ class KanbanHandler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"ok": False, "error": str(e)}, head)
 
+        if path == "/assets/v520_logs.css":
+            return self._serve_file(REPO_ROOT / "resources" / "v520_logs.css", "text/css; charset=utf-8", head)
+
+        if path == "/api/logs":
+            try:
+                q_lim = int((qs.get("limit") or ["100"])[0] or 100)
+            except (TypeError, ValueError):
+                q_lim = 100
+            try:
+                q_after = int((qs.get("after_seq") or ["0"])[0] or 0)
+            except (TypeError, ValueError):
+                q_after = 0
+            res = kb_logs.query_logs(
+                self.server.board,
+                level=(qs.get("level") or [""])[0],
+                source=(qs.get("source") or [""])[0],
+                project=(qs.get("project") or [""])[0],
+                ref=(qs.get("ref") or [""])[0],
+                trace_id=(qs.get("trace_id") or [""])[0],
+                q=(qs.get("q") or [""])[0],
+                limit=q_lim,
+                after_seq=q_after,
+            )
+            return self._json(200, res, head)
+
+        if path == "/api/logs/stream":
+            return self._logs_stream(qs, head)
+
         if path == "/api/identity":
             proj = (qs.get("project") or [""])[0].strip()
             try:
@@ -809,6 +854,36 @@ class KanbanHandler(BaseHTTPRequestHandler):
             return self._events(head)
 
         return self._json(404, {"error": "not found"}, head)
+
+    def _logs_stream(self, qs, head: bool):
+        if head:
+            return self._send(200, b"", "text/event-stream; charset=utf-8", True)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        try:
+            cursor = int((qs.get("after_seq") or ["0"])[0] or 0)
+        except (TypeError, ValueError):
+            cursor = 0
+        try:
+            while not self.server.closing.is_set():
+                batch = kb_logs.query_logs(self.server.board, after_seq=cursor, limit=50)
+                evs = batch.get("events") or []
+                if evs:
+                    for ev in evs:
+                        cursor = max(cursor, int(ev.get("seq") or 0))
+                        line = f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8")
+                        self.wfile.write(line)
+                else:
+                    self.wfile.write(b": keepalive\n\n")
+                self.wfile.flush()
+                if self.server.closing.wait(1.0):
+                    break
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return
 
     def _events(self, head: bool):
         if head:
@@ -838,6 +913,12 @@ class KanbanHandler(BaseHTTPRequestHandler):
 class KanbanServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
 
     def __init__(self, board: Path, port: int = DEFAULT_PORT, verbose: bool = False):
         self.board = board
@@ -875,7 +956,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v5.1.0 running at: {url}")
+    print(f"Kanban Board Viewer v5.2.0 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

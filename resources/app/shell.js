@@ -108,7 +108,7 @@
     sidebar.className = "v42-sidebar";
     sidebar.innerHTML = `
       <div class="v42-sb-head">
-        <div class="v42-brand-mark v42-hide-mini">KB</div>
+        <img src="/assets/logo.svg" alt="KanbanBoard" class="v52-brand-logo" width="28" height="28" />
         <span class="v42-brand-name v42-hide-mini">KanbanBoard</span>
         <button type="button" id="v42-collapse-btn" class="v42-collapse-btn" title="Collapse / expand sidebar" aria-label="Collapse or expand sidebar">⇄</button>
       </div>
@@ -124,7 +124,7 @@
         <button type="button" id="v42-nav-config" class="v42-nav-btn"><span>⚙</span><span class="v42-hide-mini">Config</span></button>
       </nav>
       <div class="v42-sb-foot">
-        <span class="v42-hide-mini">v5.1.0</span>
+        <span class="v42-hide-mini">v5.2.0</span>
         <button type="button" id="v42-btn-theme" class="v42-theme-pill" title="Toggle theme (t)"><span>◐</span><span class="v42-hide-mini">Theme</span></button>
       </div>`;
 

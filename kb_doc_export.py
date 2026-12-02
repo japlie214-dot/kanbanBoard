@@ -217,7 +217,7 @@ def build_formal_tell_print_html(board: Path, project: str, inline_css: bool = T
                 f'<section class="doc-section" id="sec-{_esc(slug)}">\n'
                 f'  <div class="doc-crumb">{g_idx:02d} · {_esc(parent)} / {num}</div>\n'
                 f'  <h2 class="doc-h2">{num} &nbsp; {_esc(meta.get("title") or slug)}</h2>\n'
-                f'  <div class="doc-meta-strip">TELL {_esc(tver)} ({_esc(tdate)}) &nbsp;·&nbsp; Source tickets: {_esc(tickets)}</div>\n'
+                f'  <div class="doc-meta-strip">TELL {_esc(tver)} ({_esc(tdate)})</div>\n'
                 f'  {diag_html}\n'
                 f'  <div class="tell-body">{safe_tell}</div>\n'
                 f'</section>'
@@ -243,9 +243,9 @@ def build_formal_tell_print_html(board: Path, project: str, inline_css: bool = T
         "</head>\n"
         f"<body data-doc-title=\"{_esc(project)} ({_esc(ver)})\">\n"
         "<section class=\"cover-page\">\n"
-        "  <div class=\"cover-kicker\">Technical Reference Documentation (TELL Export)</div>\n"
+        "  <div class=\"cover-kicker\">DOCUMENTATION</div>\n"
         f"  <h1 class=\"cover-title\">{_esc(project)}</h1>\n"
-        f"  <p class=\"cover-sub\">Formal engineering specification generated from KanbanBoard living documentation at release <strong>{_esc(ver)}</strong>.</p>\n"
+        f"  <p class=\"cover-sub\">Technical specification and architecture reference — Release <strong>{_esc(ver)}</strong>.</p>\n"
         "  <table class=\"wiki-infobox\">\n"
         f"    <tr><th>Project</th><td>{_esc(project)}</td></tr>\n"
         f"    <tr><th>Current Version</th><td>{_esc(ver)}</td></tr>\n"

@@ -49,6 +49,7 @@ CORE_FILES = [
     "kb_history.py",
     "kb_identity.py",
     "kb_identity_hook.py",
+    "kb_logs.py",
     "kb_qa_otp.py",
     "kb_repo_id.py",
     "kb_stack_diagram.py",
@@ -66,6 +67,7 @@ CORE_FILES = [
     "scripts/wire_v402.py",
     "scripts/wire_v500.py",
     "scripts/wire_v510.py",
+    "scripts/wire_v520.py",
     "apps/Board.bat",
     "resources/board.html",
     "tests/test_kanban.py",
@@ -81,6 +83,7 @@ CORE_FILES = [
     "tests/test_v402_defaults_and_ui.py",
     "tests/test_v500_identity_and_hooks.py",
     "tests/test_v510_epics.py",
+    "tests/test_v520_logs_diagram_export_and_cases.py",
 ]
 
 def collect_all_files():

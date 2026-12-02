@@ -24,6 +24,10 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import kb_doc_store
+try:
+    import kb_logs
+except ImportError:
+    kb_logs = None
 
 RATE_LIMIT_RE = re.compile(
     r"(429|rate[\s_-]*limit|quota|usage[\s_-]*limit|too many requests|overloaded|capacity|temporarily unavailable)",
@@ -373,6 +377,33 @@ def process_next_job(
             updated = dict(j)
             break
         _save_jobs(board, jobs)
+        if kb_logs is not None:
+            try:
+                fstatus = str((updated or {}).get("status") or ("done" if ok else "failed"))
+                res_meta = (updated or {}).get("result") or {}
+                kb_logs.emit_event(
+                    board,
+                    source="doc",
+                    event=f"doc.{chosen_copy.get('mode', 'tell')}.{fstatus}",
+                    ok=bool(ok),
+                    level="info" if ok else ("warn" if fstatus == "deferred" else "error"),
+                    duration_ms=float(res_meta.get("duration_ms") or 0.0),
+                    project=str(chosen_copy.get("project") or ""),
+                    summary=(
+                        f"{str(chosen_copy.get('mode', 'tell')).upper()} {chosen_copy.get('project') or ''} "
+                        f"{chosen_copy.get('version') or ''} -> {fstatus}"
+                    ),
+                    error=None if ok else (err or fstatus),
+                    detail={
+                        "job_id": chosen_id,
+                        "slug": chosen_copy.get("slug"),
+                        "backend_used": res_meta.get("backend_used"),
+                        "fallback_used": res_meta.get("fallback_used"),
+                        "upserted": res_meta.get("upserted"),
+                    },
+                )
+            except Exception:
+                pass
         return updated
 
 

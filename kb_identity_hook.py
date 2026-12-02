@@ -29,6 +29,10 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import kb_identity
+try:
+    import kb_logs
+except ImportError:
+    kb_logs = None
 
 VALID_LAYERS = ("soul", "craft", "voice", "ui", "custom")
 MAX_CHARS = kb_identity.MAX_HOOK_CHARS
@@ -226,6 +230,19 @@ def run_hook(
 
     text = build_layer_text(board_dir, project, layer)
     event_name = str(payload.get("hook_event_name") or payload.get("hookEventName") or "SessionStart")
+    if kb_logs is not None and board_dir.is_dir():
+        try:
+            kb_logs.emit_event(
+                board_dir,
+                source="hook",
+                event=f"identity.{layer}",
+                ok=True,
+                project=project,
+                summary=f"{resolved_harness} {event_name} {layer}: " + (f"injected {len(text)} chars" if text else "not expressed"),
+                detail={"harness": resolved_harness, "event_name": event_name, "chars": len(text or "")},
+            )
+        except Exception:
+            pass
     return format_hook_output(resolved_harness, text, event_name=event_name)
 
 

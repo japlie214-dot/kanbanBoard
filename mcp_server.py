@@ -22,6 +22,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -39,9 +40,10 @@ import kb_qa_otp
 import kb_version
 import kb_identity
 import kb_epic
+import kb_logs
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "5.1.0"
+SERVER_VERSION = "5.2.0"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({
@@ -72,8 +74,8 @@ TOOLS = [
             "properties": {
                 "view": {
                     "type": "string",
-                    "enum": ["overview", "init", "list", "lint"],
-                    "description": "Action mode: 'overview' (default), 'init' (initialize board & project/epic), 'list', or 'lint'",
+                    "enum": ["overview", "init", "list", "lint", "logs"],
+                    "description": "Action mode: 'overview' (default), 'init' (initialize board & project/epic), 'list', 'lint', or 'logs' (unified wide-event query + LLM digest)",
                     "default": "overview"
                 },
                 "project": {"type": "string", "description": "Project slug (used for filter or initialization)"},
@@ -81,6 +83,10 @@ TOOLS = [
                 "page": {"type": "integer", "description": "1-based page number (default 1)"},
                 "page_size": {"type": "integer", "description": "Items per page (default 25, max 100)"},
                 "q": {"type": "string", "description": "Optional search query across ref, title, owner"},
+                "level": {"type": "string", "description": "Optional log level filter (info, warn, error) for view='logs'"},
+                "source": {"type": "string", "description": "Optional log source filter (mcp, hook, doc, viewer) for view='logs'"},
+                "trace_id": {"type": "string", "description": "Optional trace_id filter for view='logs'"},
+                "limit": {"type": "integer", "description": "Optional max events for view='logs' (default 30)"},
                 "include_retired": {"type": "boolean", "description": "Include retired backlog tickets (default false)"},
                 "status": {"type": "string", "description": "Optional status filter (backlog, build, verify, done, blocked; 'in-progress' aliases to 'build')"}
             }
@@ -353,6 +359,8 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
         )
         return
 
+    _t0 = time.monotonic()
+    _exc_err: Optional[str] = None
     try:
         # Tool 1: kanban_board
         if name == "kanban_board":
@@ -422,6 +430,9 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                             lines.append(f"  ⚠ {w}")
                     text = "\n".join(lines)
                 send_tool_result(req_id, text, is_error=bool(errors))
+            elif view == "logs":
+                res = _handle_kanban_board_logs(board, args)
+                send_tool_result(req_id, json.dumps(res, indent=2))
             else:
                 # Default: overview
                 res = kb.api_overview(board, project, epic)
@@ -868,7 +879,47 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
             send_tool_result(req_id, f"Unknown tool: {name}", is_error=True)
 
     except Exception as e:
+        _exc_err = str(e)
         send_tool_result(req_id, f"Error executing {name}: {str(e)}", is_error=True)
+    finally:
+        if board.is_dir() and not (name == "kanban_board" and str(args.get("view") or "").lower() == "logs"):
+            try:
+                op = str(args.get("action") or args.get("view") or args.get("status") or "").strip().lower()
+                ev_name = f"{name}.{op}" if op else str(name)
+                ref_val = str(args.get("ref") or "")
+                proj_val = str(args.get("project") or (ref_val.split("/")[0] if "/" in ref_val else ""))
+                kb_logs.emit_event(
+                    board,
+                    source="mcp",
+                    event=ev_name,
+                    ok=_exc_err is None,
+                    duration_ms=(time.monotonic() - _t0) * 1000.0,
+                    actor=str(args.get("agent_id") or mode),
+                    project=proj_val,
+                    epic=str(args.get("epic") or ""),
+                    ref=ref_val,
+                    summary=f"{ev_name}" + (f" ({ref_val or proj_val})" if (ref_val or proj_val) else "") + (f" failed: {_exc_err}" if _exc_err else ""),
+                    error=_exc_err,
+                    detail={"mode": mode, "args": {k: v for k, v in args.items() if k not in ("qa_passkey", "qa_nonce")}},
+                )
+            except Exception:
+                pass
+
+
+def _handle_kanban_board_logs(board: Path, args: dict) -> dict:
+    """Return LLM-friendly wide-event logs for `kanban_board(view='logs')`."""
+    res = kb_logs.query_logs(
+        board,
+        level=str(args.get("level") or ""),
+        source=str(args.get("source") or ""),
+        project=str(args.get("project") or ""),
+        ref=str(args.get("ref") or ""),
+        trace_id=str(args.get("trace_id") or ""),
+        q=str(args.get("q") or ""),
+        limit=int(args.get("limit") or args.get("page_size") or 30),
+    )
+    res["llm_digest"] = kb_logs.format_llm_digest(res.get("events") or [])
+    return res
 
 
 def main():
