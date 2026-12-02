@@ -319,10 +319,11 @@ def render_stack_diagram_svg(
             node_meta[nid] = {"sub_lines": sub_lines, "h": nh, "g": g_idx}
         group_node_heights.append(heights)
 
-    # 2. Compute dynamic gutter widths between adjacent columns based on widest edge label crossing each gutter
+    # 2. Compute dynamic gutter widths separating pill zone and trunk corridor cleanly
     num_groups = len(groups)
     gutter_widths: List[int] = [132] * max(0, num_groups - 1)
     edges_per_gutter: Dict[int, List[int]] = {i: [] for i in range(max(0, num_groups - 1))}
+    gutter_max_pill: Dict[int, int] = {i: 0 for i in range(max(0, num_groups - 1))}
 
     for e_idx, e in enumerate(edges):
         src = node_meta.get(str(e.get("from") or ""))
@@ -330,14 +331,18 @@ def render_stack_diagram_svg(
         if not src or not dst:
             continue
         sg, dg = src["g"], dst["g"]
-        if sg != dg:
+        if abs(dg - sg) == 1:
             g_slot = min(sg, dg)
             if g_slot in edges_per_gutter:
                 edges_per_gutter[g_slot].append(e_idx)
                 lbl = str(e.get("label") or "").strip()
-                pill_w = (max(60, len(lbl) * 7 + 22)) if lbl else 0
-                lane_need = len(edges_per_gutter[g_slot]) * 18 + 36
-                gutter_widths[g_slot] = max(gutter_widths[g_slot], pill_w + 54, lane_need)
+                pw = max(62, int(len(lbl) * 6.8 + 20)) if lbl else 0
+                gutter_max_pill[g_slot] = max(gutter_max_pill[g_slot], pw)
+
+    for g_slot, e_idxs in edges_per_gutter.items():
+        trunk_w = max(28, len(e_idxs) * 14 + 18)
+        pill_zone = (gutter_max_pill[g_slot] + 32) if gutter_max_pill[g_slot] else 0
+        gutter_widths[g_slot] = max(132, pill_zone + trunk_w + 20)
 
     # Compute column X positions & uniform group height
     col_x: List[int] = []
@@ -424,10 +429,28 @@ def render_stack_diagram_svg(
 
             ny += nh + node_gap
 
-    # 4. Route edges cleanly with distinct X-lanes + vertical pill collision avoidance
+    # 4. Route edges cleanly with separated pill zones, non-crossing X-lanes & vertical pill collision avoidance
     path_svg: List[str] = []
     pill_items: List[Dict[str, Any]] = []
-    gutter_lane_cursor: Dict[int, int] = {}
+    gutter_plan: Dict[int, Dict[str, Any]] = {}
+    for g_slot, e_idxs in edges_per_gutter.items():
+        srcs = {str(edges[i].get("from") or "") for i in e_idxs}
+        dsts = {str(edges[i].get("to") or "") for i in e_idxs}
+        fan_out = len(dsts) > len(srcs)
+
+        def _span_key(ei: int) -> Tuple[int, int]:
+            sp = pos[str(edges[ei].get("from") or "")]
+            dp = pos[str(edges[ei].get("to") or "")]
+            dy = abs((sp[1] + sp[3] // 2) - (dp[1] + dp[3] // 2))
+            return (-dy if fan_out else dy, ei)
+
+        ordered = sorted(e_idxs, key=_span_key)
+        gutter_plan[g_slot] = {
+            "fan_out": fan_out,
+            "lane_of": {ei: rank for rank, ei in enumerate(ordered)},
+            "count": max(1, len(ordered)),
+            "max_pw": gutter_max_pill[g_slot],
+        }
 
     for e_idx, e in enumerate(edges):
         s_pos = pos.get(str(e.get("from") or ""))
@@ -449,20 +472,33 @@ def render_stack_diagram_svg(
             g_slot = min(sg, dg)
             g_left = col_x[g_slot] + col_widths[g_slot]
             g_right = col_x[g_slot + 1]
-            lane_count = max(1, len(edges_per_gutter[g_slot]))
-            lane_idx = gutter_lane_cursor.get(g_slot, 0)
-            gutter_lane_cursor[g_slot] = lane_idx + 1
-            span = max(16, int((g_right - g_left) * 0.56))
-            start_x = g_left + (g_right - g_left - span) // 2
-            mid_x = start_x + (span // 2 if lane_count == 1 else int(lane_idx * span / (lane_count - 1)))
+            plan = gutter_plan[g_slot]
+            fan_out = plan["fan_out"]
+            lane_count = plan["count"]
+            lane_idx = plan["lane_of"].get(e_idx, 0)
+            max_pw = plan["max_pw"]
+            pill_zone = (max_pw + 26) if max_pw else 0
+
+            if fan_out:
+                t_left = g_left + 14
+                t_right = max(t_left + 12, g_right - pill_zone - 14)
+                lbl_x = g_right - 14 - (max_pw // 2 if max_pw else 0)
+                lbl_y = cy2 if (lane_count > 1 or abs(cy1 - cy2) > 28) else (cy1 + cy2) // 2
+            else:
+                t_left = min(g_right - 26, g_left + pill_zone + 14)
+                t_right = max(t_left + 12, g_right - 14)
+                lbl_x = g_left + 14 + (max_pw // 2 if max_pw else 0)
+                lbl_y = cy1 if (lane_count > 1 or abs(cy1 - cy2) > 28) else (cy1 + cy2) // 2
+
+            mid_x = t_left + (
+                (t_right - t_left) // 2 if lane_count == 1 else int(lane_idx * (t_right - t_left) / (lane_count - 1))
+            )
 
             if dg > sg:
                 x1, x2 = sx + sw, dx - 5
             else:
                 x1, x2 = sx, dx + dw + 5
             d_attr = f"M {x1} {cy1} H {mid_x} V {cy2} H {x2}"
-            lbl_x = (g_left + g_right) // 2
-            lbl_y = cy1 if abs(cy1 - cy2) > 28 else (cy1 + cy2) // 2
         else:
             corridor_y = pad_y + max_group_content_h + 18 + (e_idx % 2) * 14
             x1 = sx + sw if dg > sg else sx

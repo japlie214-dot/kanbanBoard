@@ -151,6 +151,28 @@ class TestV520Suite(unittest.TestCase):
         for a, b in zip(g0, g0[1:]):
             self.assertGreaterEqual(b - a, 20, f"Overlapping pills in gutter 0: {g0}")
 
+        # Verify zero vertical edge trunks cross inside any pill horizontal bounds and emits sits above asserts
+        pills = [
+            (int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4))
+            for m in re.finditer(
+                r'class="kb-edge-pill"><rect x="(\d+)" y="(\d+)" width="(\d+)"[^>]*><text[^>]*>([^<]+)</text>',
+                svg,
+            )
+        ]
+        pill_by_lbl = {lbl: (px, py, pw) for px, py, pw, lbl in pills}
+        self.assertLess(pill_by_lbl["emits"][1], pill_by_lbl["asserts 19 IDs"][1])
+        for pm in re.finditer(r'd="M \d+ (\d+) H (\d+) V (\d+) H \d+"', svg):
+            y1, mx, y2 = int(pm.group(1)), int(pm.group(2)), int(pm.group(3))
+            if y1 == y2:
+                continue
+            ymin, ymax = min(y1, y2), max(y1, y2)
+            for px, py, pw, lbl in pills:
+                if py <= ymax and (py + 20) >= ymin:
+                    self.assertFalse(
+                        px <= mx <= px + pw,
+                        f"Trunk x={mx} intersects pill {lbl!r} [{px}..{px + pw}]",
+                    )
+
         # Fragment wrapper maintains .sd-frame dark/light CSS variables compatibility & ValueError negative
         frag = kb_stack_diagram.render_stack_diagram_fragment(spec, board=self.board)
         self.assertIn('class="sd-frame"', frag)
