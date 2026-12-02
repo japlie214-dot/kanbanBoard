@@ -58,12 +58,8 @@
       const txt = (btn.textContent || "").trim();
       const found = TOOLTIPS.find((t) => t.match.test(txt));
       const tip = found ? found.tip : txt;
-      const wrap = document.createElement("span");
-      wrap.className = "kb-tip-wrap";
-      wrap.setAttribute("data-tip", tip);
       btn.setAttribute("title", tip);
-      wrap.appendChild(btn);
-      footer.appendChild(wrap);
+      footer.appendChild(btn);
     });
     const docFoot = main.querySelector("#kb-doc-footer");
     if (docFoot) main.insertBefore(footer, docFoot);

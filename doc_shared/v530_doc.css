@@ -24,33 +24,7 @@
   border-top-color: rgba(255, 255, 255, 0.16);
 }
 
-/* Pure-CSS Hover Tooltips for Action Buttons */
-.kb-tip-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.kb-tip-wrap[data-tip]:hover::after,
-.kb-tip-wrap[data-tip]:focus-within::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: #111318;
-  color: #F8FAFC;
-  border: 1px solid #38BDF8;
-  border-radius: 6px;
-  padding: 5px 9px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.35;
-  white-space: nowrap;
-  max-width: 300px;
-  z-index: 50;
-  pointer-events: none;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-}
+/* Native title="..." tooltips are used cleanly without duplicate CSS pseudo-tooltips */
 
 /* Targeted Feedback Selector (TELL vs SHOW) */
 .kb-fb-target-row {

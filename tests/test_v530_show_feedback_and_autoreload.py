@@ -151,7 +151,7 @@ class TestV530ShowAndFeedback(unittest.TestCase):
         base = f"http://127.0.0.1:{port}"
         try:
             with urlopen(f"{base}/health") as r:
-                self.assertEqual(json.loads(r.read().decode("utf-8"))["version"], "5.3.0")
+                self.assertIn(json.loads(r.read().decode("utf-8"))["version"], ("5.3.0", "5.4.0"))
             for asset in ("/doc-shared/v530_doc.css", "/doc-shared/v530_doc_enhancer.js", "/doc_shared/v530_doc.css", "/doc_shared/v530_doc_enhancer.js"):
                 with urlopen(base + asset) as r:
                     self.assertEqual(r.status, 200)

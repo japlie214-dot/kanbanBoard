@@ -40,6 +40,9 @@ DEFAULT_DOC_CONFIG: dict[str, Any] = {
     "snooze_delta": 2,
     "edge_threshold": 0.35,
     "feedback_retention_days": 120,
+    "tts_enabled": True,
+    "tts_auto_install": False,
+    "tts_voice": "alba",
 }
 
 ALLOWED_BACKENDS = {"agy", "codex"}
@@ -117,6 +120,14 @@ def validate_config_patch(patch: dict[str, Any]) -> dict[str, Any]:
 
     if "auto_tell_on_bump" in patch and patch["auto_tell_on_bump"] is not None:
         clean["auto_tell_on_bump"] = bool(patch["auto_tell_on_bump"])
+    for bkey in ("tts_enabled", "tts_auto_install"):
+        if bkey in patch and patch[bkey] is not None:
+            clean[bkey] = bool(patch[bkey])
+    if "tts_voice" in patch and patch["tts_voice"] is not None:
+        v = str(patch["tts_voice"]).strip()
+        if not v or len(v) > 40 or not re.fullmatch(r"[A-Za-z0-9_-]+", v):
+            raise ValueError("Invalid tts_voice")
+        clean["tts_voice"] = v
 
     int_bounds = {
         "timeout_seconds": (30, 1800),

@@ -439,11 +439,11 @@
             <div id="kb-show-companion" class="kb-show-companion kb-doc-hidden"></div>
             <div id="kb-doc-fb-panel" class="kb-fb-panel kb-doc-hidden"></div>
             <footer id="v53-bottom-actions" class="kb-bottom-actions">
-              <span class="kb-tip-wrap" data-tip="Re-run kb-doc TELL for this section using current code + open TELL feedback"><button type="button" id="kb-btn-run-tell" class="hw-btn" title="Re-run kb-doc TELL for this section using current code + open TELL feedback">↻ TELL</button></span>
-              <span class="kb-tip-wrap" data-tip="Generate or refresh the animated SHOW explainer using current TELL + open SHOW feedback"><button type="button" id="kb-btn-gen-show" class="hw-btn" title="Generate or refresh the animated SHOW explainer using current TELL + open SHOW feedback">Generate SHOW</button></span>
-              <span class="kb-tip-wrap" data-tip="Leave targeted TELL or SHOW feedback for kb-doc"><button type="button" id="kb-btn-feedback" class="hw-btn" title="Leave targeted TELL or SHOW feedback for kb-doc">Feedback</button></span>
-              <span class="kb-tip-wrap" data-tip="Roll back this section to one of the last 5 snapshots"><button type="button" id="kb-btn-revert" class="hw-btn" title="Roll back this section to one of the last 5 snapshots">Revert</button></span>
-              <span class="kb-tip-wrap" data-tip="Open Live Logs &amp; Queue monitor"><a class="hw-btn" href="${logsHref}" title="Open Live Logs &amp; Queue monitor">Logs ↗</a></span>
+              <button type="button" id="kb-btn-run-tell" class="hw-btn" title="Re-run kb-doc TELL for this section using current code + open TELL feedback">↻ TELL</button>
+              <button type="button" id="kb-btn-gen-show" class="hw-btn" title="Generate or refresh the animated SHOW explainer using current TELL + open SHOW feedback">Generate SHOW</button>
+              <button type="button" id="kb-btn-feedback" class="hw-btn" title="Leave targeted TELL or SHOW feedback for kb-doc">Feedback</button>
+              <button type="button" id="kb-btn-revert" class="hw-btn" title="Roll back this section to one of the last 5 snapshots">Revert</button>
+              <a class="hw-btn" href="${logsHref}" title="Open Live Logs &amp; Queue monitor">Logs ↗</a>
             </footer>
             <footer id="kb-doc-footer" class="kb-doc-footer"></footer>
           </section>
@@ -645,7 +645,7 @@
             // Strict-CSP compliant dynamic ESM import from 'self' with cache-bust token
             const mod = await import(`/api/doc/show.js?project=${encodeURIComponent(project)}&slug=${encodeURIComponent(slug)}&v=${encodeURIComponent(sVer || "0")}&bust=${encodeURIComponent(meta.show_updated_at || String(Date.now()))}`);
             if (typeof mod.mountShow === "function") {
-              activeStage = mod.mountShow(stageHost, global.CinemaEngine, meta);
+              activeStage = mod.mountShow(stageHost, global.CinemaEngine, Object.assign({}, meta, { project, slug }));
             } else {
               throw new Error("show.js did not export mountShow(container, engine, meta)");
             }

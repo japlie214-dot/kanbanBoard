@@ -31,7 +31,9 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+import kb_doc_constraints
 import kb_doc_store
+import kb_doc_tts
 import kb_doc_v401
 import kb_version
 import kb_identity
@@ -521,6 +523,12 @@ def build_tell_prompt(
 def build_show_prompt(board: Path, project: str, slug: str) -> str:
     """Build a read-only context bundle for on-demand Boss SHOW generation (480x270 2D retro Canvas)."""
     bundle = kb_doc_v401.build_show_context_v401(board, project, slug)
+    src_tickets = (
+        bundle.get("source_tickets")
+        or (bundle.get("meta") or {}).get("source_tickets")
+        or [t["ref"] for t in (bundle.get("tickets") or []) if isinstance(t, dict) and t.get("ref")]
+    )
+    bundle["constraint_evidence"] = kb_doc_constraints.build_constraint_evidence(board, project, src_tickets)
     guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "show")
     header = f"{guide}\n\n---\n\n" if guide else ""
     return _append_identity_context(
@@ -529,12 +537,13 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         header
         + "You are kb-doc running in SHOW mode (Boss on-demand).\n"
         "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
-        "Generate an interactive 2D Retro Widescreen Cinema (480x270) ESM module targeting `engine.mount(container, { duration, scrubberLabel, beats, render(ctx, { t }) { ... } })` "
-        "(using CinemaEngine v2 helpers: `engine.springMove`, `engine.stagger`, `engine.breathe`, `engine.createRNG`, `engine.boilOffset`, `engine.withCamera`, `engine.drawBackdrop`, `engine.drawCapsule`, `engine.drawSocket`, `engine.drawKeyPiece`, `engine.drawPipe`, `engine.drawBrassTag`, `engine.drawSparks`, `engine.drawSafeHud`, `engine.drawVignette`). "
+        "Use `CONTEXT_BUNDLE.constraint_evidence` (`cases`, `tickets`, `key_constraints`) so the animation starts naive, introduces the concrete failure (`but`), fixes only what broke (`so`), names the real mechanism (`term`), stress-tests one edge case, and supplies one spoken sentence per beat (`narration`).\n"
+        "Generate an interactive 2D Retro Widescreen Cinema (480x270) ESM module targeting `engine.mount(container, { duration, scrubberLabel, beats, meta, render(ctx, { t }) { ... engine.drawSafeHud(ctx, t, beats); engine.drawVignette(ctx); } })` "
+        "(using CinemaEngine v2.1 helpers: `engine.springMove`, `engine.stagger`, `engine.breathe`, `engine.createRNG`, `engine.boilOffset`, `engine.withCamera`, `engine.drawBackdrop`, `engine.drawCapsule`, `engine.drawSocket`, `engine.drawKeyPiece`, `engine.drawPipe`, `engine.drawBrassTag`, `engine.drawSparks`, `engine.drawSafeHud`, `engine.drawVignette`). "
         "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes, and a concrete physical-world analogy instead of abstract orbs.\n"
         "Return STRICT JSON ONLY with schema:\n"
-        '{"storyboard": {"physical_analogy": "...", "zoom_target": "...", "beats": [{"label": "...", "start": 0, "end": 4, "caption": "..."}]}, '
-        '"show_js": "export function mountShow(container, engine, meta) { ... return engine.mount(container, { ... }); }", '
+        '{"storyboard": {"physical_analogy": "...", "zoom_target": "...", "beats": [{"label": "...", "start": 0, "end": 4.5, "but": "...", "so": "...", "term": "...", "narration": "..."}]}, '
+        '"show_js": "export function mountShow(container, engine, meta) { ... return engine.mount(container, { duration: 18, beats, meta, render(ctx, { t }) { ... } }); }", '
         '"show_subtitle": "Short punchy subtitle", '
         '"show_companion_html": "<p>Short companion takeaway.</p>", '
         '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}]}\n\n'
@@ -658,6 +667,20 @@ def run_show_generate(
             show_subtitle=payload.get("show_subtitle"),
             show_companion_html=payload.get("show_companion_html"),
         )
+        sb_beats = (
+            (payload.get("storyboard") or {}).get("beats")
+            if isinstance(payload.get("storyboard"), dict)
+            else None
+        ) or kb_doc_tts.extract_beats_from_show_js(show_js)
+        tts_res = kb_doc_tts.synthesize_show_audio(
+            board,
+            project,
+            slug,
+            sb_beats,
+            enabled=bool(cfg.get("tts_enabled", True)),
+            auto_install=bool(cfg.get("tts_auto_install", False)),
+            voice=str(cfg.get("tts_voice", "alba")),
+        )
         resolved_fb: list[str] = []
         for fb in payload.get("resolve_feedback") or []:
             if isinstance(fb, dict) and fb.get("id"):
@@ -675,6 +698,7 @@ def run_show_generate(
             "version": version,
             "backend_used": backend_used,
             "fallback_used": fallback_used,
+            "tts_engine": tts_res.get("engine"),
             "status": "ok",
             "resolved_feedback": resolved_fb,
             "attempts": attempts,

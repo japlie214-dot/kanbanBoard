@@ -154,7 +154,7 @@ def patch_plugin_json(src: str) -> str:
         data = json.loads(src)
     except json.JSONDecodeError:
         return src
-    if isinstance(data, dict) and "version" in data:
+    if isinstance(data, dict) and data.get("version") in ("5.0.0", "5.1.0", "5.2.0", "5.2.1"):
         data["version"] = "5.3.0"
         return json.dumps(data, indent=2) + "\n"
     return src

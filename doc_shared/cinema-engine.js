@@ -363,11 +363,15 @@
       if (t >= (list[i].start || 0)) idx = i;
     }
     const b = list[idx];
+    const start = Number(b.start || 0);
+    const end = Number(b.end || (start + 4));
+    const mid = (start + end) * 0.5;
+    const isPhaseTwo = t >= mid;
 
     ctx.save();
     ctx.font = "bold 9.5px monospace";
     const badgeTxt = `BEAT ${idx + 1}/${list.length} · ${String(b.label || "").toUpperCase()}`;
-    const bw = Math.min(W - 20, ctx.measureText(badgeTxt).width + 18);
+    const bw = Math.min(270, ctx.measureText(badgeTxt).width + 18);
     ctx.fillStyle = th.hudBg;
     ctx.strokeStyle = th.accent;
     ctx.lineWidth = 1.2;
@@ -381,16 +385,52 @@
     ctx.stroke();
     ctx.fillStyle = th.text;
     ctx.textAlign = "left";
-    ctx.fillText(badgeTxt, 19, 22, W - 36);
+    ctx.fillText(badgeTxt, 19, 22, bw - 18);
 
-    const cap = String(b.caption || "").trim();
-    if (cap) {
-      ctx.font = "bold 9.5px monospace";
-      const cw = Math.min(W - 20, ctx.measureText(cap).width + 20);
-      const cx = Math.round((W - cw) / 2);
-      const cy = H - 29;
+    // Phase-2 revealed term badge (top-right, non-overlapping with top-left beat badge)
+    if (b.term && (isPhaseTwo || (!b.but && !b.so))) {
+      const termTxt = String(b.term).trim();
+      const maxTw = Math.max(80, W - 26 - bw);
+      const tw = Math.min(maxTw, ctx.measureText(termTxt).width + 16);
+      const tx = W - tw - 10;
       ctx.fillStyle = th.hudBg;
-      ctx.strokeStyle = b.color || th.sky;
+      ctx.strokeStyle = th.ok;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(tx, 9, tw, 20, 4);
+      } else {
+        ctx.rect(tx, 9, tw, 20);
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = th.ok;
+      ctx.textAlign = "right";
+      ctx.fillText(termTxt, W - 18, 22, tw - 16);
+    }
+
+    // Two-phase BUT -> SO caption pocket (or single caption fallback)
+    let pocketText = "";
+    let pocketColor = b.color || th.sky;
+    if (b.but || b.so) {
+      if (!isPhaseTwo && b.but) {
+        pocketText = "BUT · " + String(b.but).trim();
+        pocketColor = th.warn;
+      } else {
+        pocketText = "SO · " + String(b.so || b.caption || "").trim();
+        pocketColor = th.ok;
+      }
+    } else if (b.caption) {
+      pocketText = String(b.caption).trim();
+    }
+
+    if (pocketText) {
+      ctx.font = "bold 9.5px monospace";
+      const cw = Math.min(W - 20, ctx.measureText(pocketText).width + 20);
+      const cx = Math.round((W - cw) / 2);
+      const cy = H - 30;
+      ctx.fillStyle = th.hudBg;
+      ctx.strokeStyle = pocketColor;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       if (typeof ctx.roundRect === "function") {
@@ -402,8 +442,15 @@
       ctx.stroke();
       ctx.fillStyle = th.text;
       ctx.textAlign = "center";
-      ctx.fillText(cap, W / 2, cy + 13.5, W - 32);
+      ctx.fillText(pocketText, W / 2, cy + 13.5, W - 32);
     }
+
+    // Timeline hairline
+    const totalEnd = Number((list[list.length - 1] && list[list.length - 1].end) || 12) || 12;
+    ctx.fillStyle = "rgba(255,255,255,0.10)";
+    ctx.fillRect(0, H - 3, W, 3);
+    ctx.fillStyle = isPhaseTwo ? th.ok : th.accent;
+    ctx.fillRect(0, H - 3, clamp(t / totalEnd, 0, 1) * W, 3);
     ctx.restore();
   }
 
@@ -411,6 +458,7 @@
     const o = opts || {};
     const duration = Number(o.duration) > 0 ? Number(o.duration) : 12.0;
     const beats = Array.isArray(o.beats) ? o.beats : [];
+    const meta = o.meta && typeof o.meta === "object" ? o.meta : {};
     const renderFn = typeof o.render === "function" ? o.render : function () {};
 
     container.innerHTML = "";
@@ -437,6 +485,7 @@
         btn.addEventListener("click", () => {
           elapsed = Number(b.start || 0) + 0.02;
           lastNow = performance.now();
+          lastSpokenBeat = -1;
           drawFrame();
         });
         strip.appendChild(btn);
@@ -460,6 +509,14 @@
     restartBtn.textContent = "Restart";
     bar.appendChild(restartBtn);
 
+    const narrateBtn = document.createElement("button");
+    narrateBtn.type = "button";
+    narrateBtn.className = "hw-btn";
+    narrateBtn.setAttribute("aria-pressed", "false");
+    narrateBtn.textContent = "🔇 Narrate";
+    narrateBtn.title = "Toggle spoken narration (muted by default; Pocket TTS or Web Speech fallback)";
+    bar.appendChild(narrateBtn);
+
     const scrubBox = document.createElement("label");
     scrubBox.className = "scrub-box";
     const scrubLbl = document.createElement("span");
@@ -482,20 +539,101 @@
     const ctx = canvas.getContext("2d");
     let playing = true;
     let destroyed = false;
+    let narrating = false;
+    let audioManifest = null;
+    let audioPromise = null;
+    let currentAudio = null;
+    let lastSpokenBeat = -1;
     let elapsed = 0;
     let lastNow = performance.now();
     let rafId = 0;
+
+    function stopSpeech() {
+      if (currentAudio) {
+        try { currentAudio.pause(); } catch (_) {}
+        currentAudio = null;
+      }
+      if (global.speechSynthesis && typeof global.speechSynthesis.cancel === "function") {
+        try { global.speechSynthesis.cancel(); } catch (_) {}
+      }
+    }
+
+    function loadManifestOnce() {
+      if (audioPromise) return audioPromise;
+      if (!meta.project || !meta.slug || typeof global.fetch !== "function") {
+        audioPromise = Promise.resolve(null);
+        return audioPromise;
+      }
+      const url = `/api/doc/audio?project=${encodeURIComponent(meta.project)}&slug=${encodeURIComponent(meta.slug)}&file=manifest.json`;
+      audioPromise = global.fetch(url)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => { audioManifest = data; return data; })
+        .catch(() => null);
+      return audioPromise;
+    }
+
+    function speakBeat(idx) {
+      if (!narrating || destroyed || idx < 0 || idx >= beats.length) return;
+      const b = beats[idx] || {};
+      const mBeat = audioManifest && Array.isArray(audioManifest.beats)
+        ? audioManifest.beats.find((x) => x.index === idx)
+        : null;
+      stopSpeech();
+      if (mBeat && mBeat.file && meta.project && meta.slug && typeof Audio === "function") {
+        const src = `/api/doc/audio?project=${encodeURIComponent(meta.project)}&slug=${encodeURIComponent(meta.slug)}&file=${encodeURIComponent(mBeat.file)}`;
+        currentAudio = new Audio(src);
+        const playRes = currentAudio.play();
+        if (playRes && typeof playRes.catch === "function") playRes.catch(() => {});
+        return;
+      }
+      const text = String(b.narration || (mBeat && mBeat.text) || b.so || b.caption || "").trim();
+      if (text && global.speechSynthesis && typeof global.SpeechSynthesisUtterance === "function") {
+        try {
+          const utt = new global.SpeechSynthesisUtterance(text);
+          utt.rate = 1.03;
+          global.speechSynthesis.speak(utt);
+        } catch (_) {}
+      }
+    }
+
+    function currentBeatIndex(t) {
+      let idx = 0;
+      for (let i = 0; i < beats.length; i++) {
+        if (t >= Number(beats[i].start || 0)) idx = i;
+      }
+      return idx;
+    }
+
+    narrateBtn.addEventListener("click", () => {
+      narrating = !narrating;
+      narrateBtn.setAttribute("aria-pressed", narrating ? "true" : "false");
+      narrateBtn.textContent = narrating ? "🔊 Narrate" : "🔇 Narrate";
+      lastSpokenBeat = -1;
+      if (narrating) {
+        loadManifestOnce().then(() => {
+          if (narrating && !destroyed) {
+            const idx = currentBeatIndex(elapsed);
+            lastSpokenBeat = idx;
+            speakBeat(idx);
+          }
+        });
+      } else {
+        stopSpeech();
+      }
+    });
 
     playBtn.addEventListener("click", () => {
       playing = !playing;
       playBtn.textContent = playing ? "Pause" : "Play";
       lastNow = performance.now();
+      if (!playing) stopSpeech();
     });
     restartBtn.addEventListener("click", () => {
       elapsed = 0;
       playing = true;
       playBtn.textContent = "Pause";
       lastNow = performance.now();
+      lastSpokenBeat = -1;
       drawFrame();
     });
     scrubber.addEventListener("input", () => {
@@ -503,13 +641,14 @@
       playing = false;
       playBtn.textContent = "Play";
       lastNow = performance.now();
+      stopSpeech();
       drawFrame();
     });
 
     function onKey(e) {
       if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
-      else if (e.key === "r" || e.key === "R") { elapsed = 0; lastNow = performance.now(); drawFrame(); }
+      else if (e.key === "r" || e.key === "R") { elapsed = 0; lastNow = performance.now(); lastSpokenBeat = -1; drawFrame(); }
     }
     window.addEventListener("keydown", onKey);
 
@@ -521,6 +660,7 @@
         t: elapsed,
         duration,
         beats,
+        meta,
         width: W,
         height: H,
         engine: api,
@@ -557,18 +697,27 @@
       ctx.restore();
       scrubber.value = String(Math.round((elapsed / duration) * 1000));
       timeOut.textContent = elapsed.toFixed(1) + "s";
+      const curIdx = currentBeatIndex(elapsed);
       beats.forEach((b, i) => {
         if (chapBtns[i]) {
           chapBtns[i].classList.toggle("active", elapsed >= Number(b.start) && elapsed < Number(b.end || duration));
         }
       });
+      if (narrating && curIdx !== lastSpokenBeat) {
+        lastSpokenBeat = curIdx;
+        speakBeat(curIdx);
+      }
     }
 
     function loop(now) {
       if (destroyed) return;
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
-      if (playing) elapsed = (elapsed + dt) % duration;
+      if (playing) {
+        const nextElapsed = (elapsed + dt) % duration;
+        if (nextElapsed < elapsed) lastSpokenBeat = -1;
+        elapsed = nextElapsed;
+      }
       drawFrame();
       rafId = requestAnimationFrame(loop);
     }
@@ -579,13 +728,14 @@
       ctx,
       destroy() {
         destroyed = true;
+        stopSpeech();
         if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener("keydown", onKey);
         container.innerHTML = "";
       },
-      seek(sec) { elapsed = clamp(Number(sec) || 0, 0, duration); drawFrame(); },
+      seek(sec) { elapsed = clamp(Number(sec) || 0, 0, duration); lastSpokenBeat = -1; drawFrame(); },
       play() { playing = true; playBtn.textContent = "Pause"; lastNow = performance.now(); },
-      pause() { playing = false; playBtn.textContent = "Play"; },
+      pause() { playing = false; playBtn.textContent = "Play"; stopSpeech(); },
     };
   }
 

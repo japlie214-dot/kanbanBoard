@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.3.0"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.4.0"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 sys.path.insert(0, str(Path(__file__).parent.resolve()))
 import kb
 import kb_cases
+import kb_doc_tts
 import kb_version
 import kb_identity
 import kb_epic
@@ -50,7 +51,7 @@ REPO_ROOT = Path(__file__).parent.resolve()
 
 CSP = (
     "default-src 'none'; style-src 'self'; script-src 'self'; "
-    "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    "connect-src 'self'; img-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 
@@ -311,7 +312,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/5.3.0"
+    server_version = "KanbanViewer/5.4.0"
     sys_version = ""
     timeout = 15
 
@@ -590,7 +591,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "5.3.0",
+                    "version": "5.4.0",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -751,6 +752,19 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 return self._send(200, sec["show_js"].encode("utf-8"), "application/javascript; charset=utf-8", head)
             except (FileNotFoundError, ValueError) as e:
                 return self._json(404, {"ok": False, "error": str(e)}, head)
+
+        if path == "/api/doc/audio":
+            proj = (qs.get("project") or [""])[0].strip()
+            slug = (qs.get("slug") or [""])[0].strip()
+            fname = (qs.get("file") or ["manifest.json"])[0].strip()
+            try:
+                f = kb_doc_tts.resolve_audio_file(self.server.board, proj, slug, fname)
+                if not f:
+                    return self._json(404, {"ok": False, "error": "audio asset not found"}, head)
+                ctype = "application/json; charset=utf-8" if fname.endswith(".json") else "audio/wav"
+                return self._send(200, f.read_bytes(), ctype, head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/doc/overrides.css":
             proj = (qs.get("project") or [""])[0].strip()
@@ -964,7 +978,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v5.3.0 running at: {url}")
+    print(f"Kanban Board Viewer v5.4.0 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:
