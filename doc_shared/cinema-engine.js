@@ -1,10 +1,20 @@
-/* doc_shared/cinema-engine.js — KanbanBoard v4.0.1 Retro Widescreen Motion Kit
- * Strict-CSP compliant (zero inline styles).
- * Closed-form springs, seeded Mulberry32 RNG, on-2s boil, 4x4 Bayer dithering,
- * high-contrast text pockets, beat capsule HUD, and clickable Chapter Progress Bar.
+/* doc_shared/cinema-engine.js — KanbanBoard v5.3.0 Clean-Room CinemaEngine v2 (with full v1 compat)
+ *
+ * Unified deterministic 480x270 widescreen canvas engine combining:
+ *   - World-space camera rig (`withCamera`) for optional close-up zooms
+ *   - Closed-form deterministic springs (`springMove` v1+v2 overloads), `stagger`, `breathe`, seeded `createRNG`, `boilOffset`
+ *   - Physical-mechanism drawing primitives (capsules, star/hex/circle sockets, keys, brass tags, pipes, sparks)
+ *   - Engine-owned Safe HUD & Auto-Clamped Caption Pocket (`drawSafeHud`) — zero overlap, zero clipping
+ *   - Legacy v1 primitives (`ditherRect`, `drawCallout`, `drawHudCapsule`, `drawScanlinesAndVignette`, `createCinemaStage`)
+ *   - Strict-CSP compliant: zero inline styles, zero non-deterministic RNG, zero wall-clock timers.
  */
 (function (global) {
   "use strict";
+
+  const W = 480;
+  const H = 270;
+  const WIDTH = W;
+  const HEIGHT = H;
 
   const BAYER_4X4 = [
     [0, 8, 2, 10],
@@ -20,8 +30,34 @@
     playful: { omega: 12.0, zeta: 0.52 },
   };
 
-  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  const PRESETS = {
+    snappy: { stiffness: 220, damping: 18 },
+    smooth: { stiffness: 140, damping: 18 },
+    heavy:  { stiffness: 90,  damping: 16 },
+  };
+
+  const DEFAULT_THEME = {
+    bg: "#070B12",
+    grid: "#152033",
+    accent: "#3B82F6",
+    ok: "#10B981",
+    warn: "#F59E0B",
+    danger: "#F43F5E",
+    sky: "#38BDF8",
+    text: "#F8FAFC",
+    muted: "#94A3B8",
+    hudBg: "rgba(7, 11, 18, 0.92)",
+  };
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function snap(v) { return Math.round(v) | 0; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(e0, e1, x) {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(u) { const c = clamp(u, 0, 1); return 1 - Math.pow(1 - c, 3); }
+  function easeInQuad(u) { const c = clamp(u, 0, 1); return c * c; }
 
   function springProgress(t, t0, preset) {
     const dt = t - t0;
@@ -33,8 +69,23 @@
     return dt > 2.2 ? 1 : val;
   }
 
-  function springMove(t, t0, from, to, preset) {
-    return from + (to - from) * springProgress(t, t0, preset);
+  function springMove(a, b, c, d, preset) {
+    // v1 compat: springMove(t, t0, from, to, preset)
+    if (arguments.length >= 4 && typeof c === "number" && typeof d === "number") {
+      return c + (d - c) * springProgress(a, b, preset);
+    }
+    // v2 normalized [0..1] response: springMove(elapsed, stiffnessOrPreset, damping)
+    const elapsed = a;
+    if (elapsed <= 0) return 0;
+    const k = typeof b === "string" && PRESETS[b] ? PRESETS[b].stiffness : (b || 160);
+    const damp = typeof b === "string" && PRESETS[b] ? PRESETS[b].damping : (c || 16);
+    const w0 = Math.sqrt(k);
+    const zeta = damp / (2 * w0);
+    if (zeta < 1) {
+      const wd = w0 * Math.sqrt(1 - zeta * zeta);
+      return 1 - Math.exp(-zeta * w0 * elapsed) * (Math.cos(wd * elapsed) + (zeta * w0 / wd) * Math.sin(wd * elapsed));
+    }
+    return 1 - Math.exp(-w0 * elapsed) * (1 + w0 * elapsed);
   }
 
   function springTrack(t, keyframes, preset) {
@@ -47,20 +98,31 @@
     return val;
   }
 
-  function easeOutCubic(u) { const c = clamp(u, 0, 1); return 1 - Math.pow(1 - c, 3); }
-  function easeInQuad(u) { const c = clamp(u, 0, 1); return c * c; }
-  function stagger(t, idx, stepSec) { return t - idx * (stepSec || 0.1); }
-  function breathe(t, amp, freq) { return Math.sin(t * (freq || 2.4)) * (amp || 1.4); }
-  function boilStep(t, fps) { return Math.floor(t * (fps || 8)); }
+  function stagger(t, idx, stepSec, delaySec) {
+    return delaySec !== undefined
+      ? Math.max(0, t - (delaySec || 0) - idx * (stepSec || 0.1))
+      : t - idx * (stepSec || 0.1);
+  }
+
+  function breathe(t, amp, freq) {
+    return Math.sin(t * (freq || 2.2)) * (amp || 1.5);
+  }
 
   function createRNG(seed) {
-    let a = (seed >>> 0) || 1;
+    let s = (seed || 1) >>> 0;
     return function () {
-      a = (a + 0x6D2B79F5) | 0;
-      let r = Math.imul(a ^ (a >>> 15), 1 | a);
-      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
-      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
     };
+  }
+
+  function boilStep(t, fps) {
+    return Math.floor(t * (fps || 6));
+  }
+
+  function boilOffset(t, seed, amp) {
+    const r = createRNG((boilStep(t, 6) * 73856093) ^ ((seed || 1) * 19349663));
+    return (r() - 0.5) * 2 * (amp || 0.6);
   }
 
   function ditherRect(ctx, x, y, w, h, colorA, colorB, ratio) {
@@ -113,20 +175,251 @@
     for (let y = 0; y < height; y += 3) ctx.fillRect(0, y, width, 1);
   }
 
+  function withCamera(ctx, cam, fn) {
+    const cx = cam && typeof cam.x === "number" ? cam.x : W / 2;
+    const cy = cam && typeof cam.y === "number" ? cam.y : H / 2;
+    const z = cam && typeof cam.zoom === "number" ? cam.zoom : 1;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(z, z);
+    ctx.translate(-cx, -cy);
+    fn();
+    ctx.restore();
+  }
+
+  function drawBackdrop(ctx, theme) {
+    const th = Object.assign({}, DEFAULT_THEME, theme || {});
+    ctx.fillStyle = th.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = th.grid;
+    for (let gx = 12; gx < W; gx += 18) {
+      for (let gy = 12; gy < H; gy += 18) {
+        ctx.fillRect(gx, gy, 1.4, 1.4);
+      }
+    }
+  }
+
+  function drawVignette(ctx) {
+    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.38, W / 2, H / 2, W * 0.62);
+    vig.addColorStop(0, "rgba(0,0,0,0)");
+    vig.addColorStop(1, "rgba(0,0,0,0.34)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawStarPath(ctx, cx, cy, outerR, innerR, pts) {
+    const n = pts || 5;
+    ctx.beginPath();
+    for (let i = 0; i < n * 2; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = (i * Math.PI) / n - Math.PI / 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  function drawCapsule(ctx, x, y, w, h, opts) {
+    const o = opts || {};
+    ctx.save();
+    ctx.globalAlpha = o.alpha !== undefined ? o.alpha : 1;
+    ctx.fillStyle = o.fill || "#111827";
+    ctx.strokeStyle = o.stroke || "#38BDF8";
+    ctx.lineWidth = o.lineWidth || 1.8;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x, y, w, h, o.radius || 10);
+    } else {
+      ctx.rect(x, y, w, h);
+    }
+    ctx.fill();
+    ctx.stroke();
+    if (o.label) {
+      ctx.fillStyle = o.labelColor || "#E2E8F0";
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(String(o.label), x + 9, y + 14, w - 18);
+    }
+    ctx.restore();
+  }
+
+  function drawSocket(ctx, cx, cy, shape, opts) {
+    const o = opts || {};
+    const r = o.radius || 10;
+    ctx.save();
+    ctx.fillStyle = o.fill || "#0B1120";
+    ctx.strokeStyle = o.stroke || "#94A3B8";
+    ctx.lineWidth = 1.4;
+    if (shape === "star") {
+      drawStarPath(ctx, cx, cy, r, r * 0.46, 5);
+    } else if (shape === "circle") {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    } else if (shape === "hex") {
+      drawStarPath(ctx, cx, cy, r, r * 0.87, 6);
+    } else {
+      ctx.beginPath();
+      ctx.rect(cx - r, cy - r, r * 2, r * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawKeyPiece(ctx, cx, cy, shape, opts) {
+    const o = opts || {};
+    const r = o.radius || 9;
+    ctx.save();
+    ctx.globalAlpha = o.alpha !== undefined ? o.alpha : 1;
+    ctx.fillStyle = o.fill || "#10B981";
+    ctx.strokeStyle = o.stroke || "#ECFDF5";
+    ctx.lineWidth = 1.2;
+    if (shape === "star") {
+      drawStarPath(ctx, cx, cy, r, r * 0.46, 5);
+    } else if (shape === "circle") {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    } else {
+      ctx.beginPath();
+      ctx.rect(cx - r, cy - r, r * 2, r * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPipe(ctx, x1, y1, x2, y2, opts) {
+    const o = opts || {};
+    ctx.save();
+    ctx.strokeStyle = o.color || "#38BDF8";
+    ctx.lineWidth = o.width || 2;
+    if (o.dashed) ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (typeof o.pulse === "number") {
+      const p = clamp(o.pulse, 0, 1);
+      const px = lerp(x1, x2, p);
+      const py = lerp(y1, y2, p);
+      ctx.fillStyle = o.pulseColor || "#F8FAFC";
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBrassTag(ctx, x, y, text, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha !== undefined ? alpha : 1;
+    ctx.fillStyle = "#0C2A3E";
+    ctx.strokeStyle = "#38BDF8";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x, y, 78, 24, 5);
+    } else {
+      ctx.rect(x, y, 78, 24);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#38BDF8";
+    ctx.beginPath();
+    ctx.arc(x + 9, y + 12, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#E0F2FE";
+    ctx.font = "bold 10px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(String(text || ""), x + 17, y + 15.5, 56);
+    ctx.restore();
+  }
+
+  function drawSparks(ctx, cx, cy, progress, color, seed) {
+    if (progress <= 0 || progress >= 1) return;
+    const rng = createRNG(seed || 42);
+    ctx.save();
+    for (let i = 0; i < 8; i++) {
+      const ang = rng() * Math.PI * 2;
+      const dist = (8 + rng() * 20) * progress;
+      ctx.strokeStyle = color || "#F43F5E";
+      ctx.globalAlpha = 1 - progress;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * dist * 0.55, cy + Math.sin(ang) * dist * 0.55);
+      ctx.lineTo(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawSafeHud(ctx, t, beats, theme) {
+    const list = Array.isArray(beats) && beats.length ? beats : [{ label: "Scene", start: 0, end: 12, caption: "" }];
+    const th = Object.assign({}, DEFAULT_THEME, theme || {});
+    let idx = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (t >= (list[i].start || 0)) idx = i;
+    }
+    const b = list[idx];
+
+    ctx.save();
+    ctx.font = "bold 9.5px monospace";
+    const badgeTxt = `BEAT ${idx + 1}/${list.length} · ${String(b.label || "").toUpperCase()}`;
+    const bw = Math.min(W - 20, ctx.measureText(badgeTxt).width + 18);
+    ctx.fillStyle = th.hudBg;
+    ctx.strokeStyle = th.accent;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(10, 9, bw, 20, 4);
+    } else {
+      ctx.rect(10, 9, bw, 20);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = th.text;
+    ctx.textAlign = "left";
+    ctx.fillText(badgeTxt, 19, 22, W - 36);
+
+    const cap = String(b.caption || "").trim();
+    if (cap) {
+      ctx.font = "bold 9.5px monospace";
+      const cw = Math.min(W - 20, ctx.measureText(cap).width + 20);
+      const cx = Math.round((W - cw) / 2);
+      const cy = H - 29;
+      ctx.fillStyle = th.hudBg;
+      ctx.strokeStyle = b.color || th.sky;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(cx, cy, cw, 21, 4);
+      } else {
+        ctx.rect(cx, cy, cw, 21);
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = th.text;
+      ctx.textAlign = "center";
+      ctx.fillText(cap, W / 2, cy + 13.5, W - 32);
+    }
+    ctx.restore();
+  }
+
   function createCinemaStage(container, opts) {
     const o = opts || {};
-    const width = 480;
-    const height = 270;
-    const duration = Number(o.duration) > 0 ? Number(o.duration) : 9.0;
+    const duration = Number(o.duration) > 0 ? Number(o.duration) : 12.0;
     const beats = Array.isArray(o.beats) ? o.beats : [];
+    const renderFn = typeof o.render === "function" ? o.render : function () {};
 
     container.innerHTML = "";
     const frame = document.createElement("div");
     frame.className = "cinema-frame";
 
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = W;
+    canvas.height = H;
     canvas.className = "cinema-canvas";
     frame.appendChild(canvas);
 
@@ -144,6 +437,7 @@
         btn.addEventListener("click", () => {
           elapsed = Number(b.start || 0) + 0.02;
           lastNow = performance.now();
+          drawFrame();
         });
         strip.appendChild(btn);
         chapBtns.push(btn);
@@ -187,6 +481,7 @@
 
     const ctx = canvas.getContext("2d");
     let playing = true;
+    let destroyed = false;
     let elapsed = 0;
     let lastNow = performance.now();
     let rafId = 0;
@@ -198,57 +493,83 @@
     });
     restartBtn.addEventListener("click", () => {
       elapsed = 0;
+      playing = true;
+      playBtn.textContent = "Pause";
       lastNow = performance.now();
+      drawFrame();
     });
     scrubber.addEventListener("input", () => {
       elapsed = (Number(scrubber.value) / 1000) * duration;
+      playing = false;
+      playBtn.textContent = "Play";
       lastNow = performance.now();
+      drawFrame();
     });
 
     function onKey(e) {
       if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
-      else if (e.key === "r" || e.key === "R") { elapsed = 0; lastNow = performance.now(); }
+      else if (e.key === "r" || e.key === "R") { elapsed = 0; lastNow = performance.now(); drawFrame(); }
     }
     window.addEventListener("keydown", onKey);
 
-    function loop(now) {
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
-      lastNow = now;
-      if (playing) elapsed = (elapsed + dt) % duration;
-      if (typeof o.render === "function") {
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        o.render(ctx, {
-          t: elapsed,
-          duration,
-          width,
-          height,
-          snap,
-          clamp,
-          springMove,
-          springTrack,
-          springProgress,
-          easeOutCubic,
-          easeInQuad,
-          stagger,
-          breathe,
-          boilStep,
-          createRNG,
-          ditherRect,
-          drawCallout,
-          drawHudCapsule,
-          drawScanlinesAndVignette,
-        });
-        ctx.restore();
-      }
+    function drawFrame() {
+      if (destroyed) return;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      renderFn(ctx, {
+        t: elapsed,
+        duration,
+        beats,
+        width: W,
+        height: H,
+        engine: api,
+        snap,
+        clamp,
+        lerp,
+        smoothstep,
+        springMove,
+        springTrack,
+        springProgress,
+        easeOutCubic,
+        easeInQuad,
+        stagger,
+        breathe,
+        boilStep,
+        boilOffset,
+        createRNG,
+        ditherRect,
+        drawCallout,
+        drawHudCapsule,
+        drawScanlinesAndVignette,
+        withCamera,
+        drawBackdrop,
+        drawVignette,
+        drawStarPath,
+        drawCapsule,
+        drawSocket,
+        drawKeyPiece,
+        drawPipe,
+        drawBrassTag,
+        drawSparks,
+        drawSafeHud,
+      });
+      ctx.restore();
       scrubber.value = String(Math.round((elapsed / duration) * 1000));
       timeOut.textContent = elapsed.toFixed(1) + "s";
       beats.forEach((b, i) => {
         if (chapBtns[i]) {
-          chapBtns[i].classList.toggle("active", elapsed >= Number(b.start) && elapsed < Number(b.end));
+          chapBtns[i].classList.toggle("active", elapsed >= Number(b.start) && elapsed < Number(b.end || duration));
         }
       });
+    }
+
+    function loop(now) {
+      if (destroyed) return;
+      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      lastNow = now;
+      if (playing) elapsed = (elapsed + dt) % duration;
+      drawFrame();
       rafId = requestAnimationFrame(loop);
     }
     rafId = requestAnimationFrame(loop);
@@ -256,33 +577,31 @@
     return {
       canvas,
       ctx,
-      destroy: function () {
+      destroy() {
+        destroyed = true;
         if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener("keydown", onKey);
+        container.innerHTML = "";
       },
+      seek(sec) { elapsed = clamp(Number(sec) || 0, 0, duration); drawFrame(); },
+      play() { playing = true; playBtn.textContent = "Pause"; lastNow = performance.now(); },
+      pause() { playing = false; playBtn.textContent = "Play"; },
     };
   }
 
-  global.CinemaEngine = {
-    WIDTH: 480,
-    HEIGHT: 270,
-    BAYER_4X4,
-    SPRING,
-    clamp,
-    snap,
-    springProgress,
-    springMove,
-    springTrack,
-    easeOutCubic,
-    easeInQuad,
-    stagger,
-    breathe,
-    boilStep,
-    createRNG,
-    ditherRect,
-    drawCallout,
-    drawHudCapsule,
-    drawScanlinesAndVignette,
-    createCinemaStage,
+  function mount(container, opts) {
+    return createCinemaStage(container, opts);
+  }
+
+  const api = {
+    W, H, WIDTH, HEIGHT, BAYER_4X4, SPRING, PRESETS, DEFAULT_THEME,
+    clamp, snap, lerp, smoothstep, springProgress, springMove, springTrack,
+    easeOutCubic, easeInQuad, stagger, breathe, boilStep, boilOffset, createRNG,
+    ditherRect, drawCallout, drawHudCapsule, drawScanlinesAndVignette,
+    withCamera, drawBackdrop, drawVignette, drawStarPath, drawCapsule, drawSocket,
+    drawKeyPiece, drawPipe, drawBrassTag, drawSparks, drawSafeHud,
+    createCinemaStage, mount,
   };
+
+  global.CinemaEngine = api;
 })(window);

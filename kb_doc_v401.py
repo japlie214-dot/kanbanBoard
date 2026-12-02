@@ -153,7 +153,7 @@ def build_show_context_v401(board: Path, project: str, slug: str) -> dict[str, A
         strategy = "bounded_delta"
 
     open_fb = [
-        fb for fb in kb_doc_store.list_feedback(board, project, status="open")
+        fb for fb in kb_doc_store.list_feedback(board, project, status="open", target="show")
         if fb.get("section") in (slug, "global")
     ]
     return {

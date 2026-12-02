@@ -417,18 +417,13 @@
             <input type="search" id="kb-doc-search" class="kb-doc-search" placeholder="Search sections (/)" value="${esc(searchQuery)}" />
             <div id="kb-doc-groups"></div>
           </aside>
-          <section class="kb-doc-main">
+          <section class="kb-doc-main" data-active-slug="${esc(activeSlug || "")}">
             <div class="kb-doc-toolbar">
               <div class="kb-mode-toggle" role="tablist">
                 <button type="button" data-mode="tell" class="${activeMode === "tell" ? "active" : ""}">TELL</button>
                 <button type="button" data-mode="show" class="${activeMode === "show" ? "active" : ""}">SHOW</button>
               </div>
               <div class="kb-doc-actions">
-                <button type="button" id="kb-btn-run-tell" class="hw-btn">↻ TELL</button>
-                <button type="button" id="kb-btn-gen-show" class="hw-btn">Generate SHOW</button>
-                <button type="button" id="kb-btn-feedback" class="hw-btn">Feedback</button>
-                <button type="button" id="kb-btn-revert" class="hw-btn">Revert</button>
-                <a class="hw-btn" href="${logsHref}">Logs ↗</a>
                 <a class="hw-btn" href="/api/doc/export/pdf?project=${encodeURIComponent(project)}" target="_blank" rel="noopener">Export TELL PDF</a>
                 <a class="hw-btn" href="/api/doc/export/html?project=${encodeURIComponent(project)}" download="${esc(project)}-docs.html">Offline HTML</a>
                 <button type="button" id="kb-btn-doc-theme" class="hw-btn">${docTheme === "light" ? "Dark Page" : "Light Page"}</button>
@@ -443,6 +438,13 @@
             <div id="kb-doc-body"></div>
             <div id="kb-show-companion" class="kb-show-companion kb-doc-hidden"></div>
             <div id="kb-doc-fb-panel" class="kb-fb-panel kb-doc-hidden"></div>
+            <footer id="v53-bottom-actions" class="kb-bottom-actions">
+              <span class="kb-tip-wrap" data-tip="Re-run kb-doc TELL for this section using current code + open TELL feedback"><button type="button" id="kb-btn-run-tell" class="hw-btn" title="Re-run kb-doc TELL for this section using current code + open TELL feedback">↻ TELL</button></span>
+              <span class="kb-tip-wrap" data-tip="Generate or refresh the animated SHOW explainer using current TELL + open SHOW feedback"><button type="button" id="kb-btn-gen-show" class="hw-btn" title="Generate or refresh the animated SHOW explainer using current TELL + open SHOW feedback">Generate SHOW</button></span>
+              <span class="kb-tip-wrap" data-tip="Leave targeted TELL or SHOW feedback for kb-doc"><button type="button" id="kb-btn-feedback" class="hw-btn" title="Leave targeted TELL or SHOW feedback for kb-doc">Feedback</button></span>
+              <span class="kb-tip-wrap" data-tip="Roll back this section to one of the last 5 snapshots"><button type="button" id="kb-btn-revert" class="hw-btn" title="Roll back this section to one of the last 5 snapshots">Revert</button></span>
+              <span class="kb-tip-wrap" data-tip="Open Live Logs &amp; Queue monitor"><a class="hw-btn" href="${logsHref}" title="Open Live Logs &amp; Queue monitor">Logs ↗</a></span>
+            </footer>
             <footer id="kb-doc-footer" class="kb-doc-footer"></footer>
           </section>
         </div>`;
@@ -564,6 +566,8 @@
 
     async function renderSection(slug) {
       destroyStage();
+      const mainEl = rootEl.querySelector(".kb-doc-main");
+      if (mainEl && slug) mainEl.setAttribute("data-active-slug", slug);
       const bodyEl = rootEl.querySelector("#kb-doc-body");
       const footerEl = rootEl.querySelector("#kb-doc-footer");
       const titleEl = rootEl.querySelector("#kb-doc-title");
@@ -628,16 +632,18 @@
                   <div class="kb-show-wip-sub">kb-doc is running in background — switch to TELL or read other sections anytime.</div>
                 </div>`;
             } else {
-              bodyEl.innerHTML = `<div class="kb-doc-status-banner">SHOW is on-demand. Click <strong>Generate SHOW</strong> above to queue the 480×270 retro cinema for <code>${esc(slug)}</code>.</div>`;
+              bodyEl.innerHTML = `<div class="kb-doc-status-banner">SHOW is on-demand. Click <strong>Generate SHOW</strong> below to queue the 480×270 retro cinema for <code>${esc(slug)}</code>.</div>`;
             }
             return;
           }
           const stageHost = document.createElement("div");
+          stageHost.id = "kb-show-stage";
+          stageHost.className = "kb-show-stage";
           bodyEl.innerHTML = "";
           bodyEl.appendChild(stageHost);
           try {
-            // Strict-CSP compliant dynamic ESM import from 'self' (zero blob: URLs)
-            const mod = await import(`/api/doc/show.js?project=${encodeURIComponent(project)}&slug=${encodeURIComponent(slug)}&v=${encodeURIComponent(sVer || "0")}`);
+            // Strict-CSP compliant dynamic ESM import from 'self' with cache-bust token
+            const mod = await import(`/api/doc/show.js?project=${encodeURIComponent(project)}&slug=${encodeURIComponent(slug)}&v=${encodeURIComponent(sVer || "0")}&bust=${encodeURIComponent(meta.show_updated_at || String(Date.now()))}`);
             if (typeof mod.mountShow === "function") {
               activeStage = mod.mountShow(stageHost, global.CinemaEngine, meta);
             } else {
@@ -668,43 +674,64 @@
       panel.classList.remove("kb-doc-hidden");
       const data = await apiJson(`/api/doc/feedback?project=${encodeURIComponent(project)}`);
       const items = (data.feedback || []).slice().reverse();
-      const rows = items.map((fb) => `
+      const rows = items.map((fb) => {
+        const tgt = String(fb.target || "tell").toLowerCase() === "show" ? "show" : "tell";
+        return `
         <div class="kb-fb-item">
+          <span class="kb-fb-badge kb-fb-badge-${esc(tgt)}">${esc(tgt.toUpperCase())}</span>
           <span class="kb-ver-pill ${fb.status === "open" ? "behind" : ""}">${esc(fb.status)}</span>
           <strong>${esc(fb.section)}</strong> · ${esc(fb.author)} · ${esc((fb.created_at || "").slice(0, 10))}
           <div>${esc(fb.text)}</div>
           ${fb.resolution_note ? `<div>Resolved (${esc(fb.resolved_in_version || "")}): ${esc(fb.resolution_note)}</div>` : ""}
-        </div>`).join("");
+        </div>`;
+      }).join("");
 
       panel.innerHTML = `
         <div class="kb-fb-row">
+          <label class="kb-fb-target-row">
+            <span>Target:</span>
+            <select id="v53-fb-target" class="kb-fb-target-select">
+              <option value="tell" ${activeMode === "tell" ? "selected" : ""}>TELL</option>
+              <option value="show" ${activeMode === "show" ? "selected" : ""}>SHOW</option>
+            </select>
+          </label>
           <input id="kb-fb-input" class="kb-fb-input" type="text" placeholder="Leave feedback on ${esc(activeSlug || "global")}..." />
           <button type="button" id="kb-fb-send" class="hw-btn">Submit</button>
-          <button type="button" id="kb-fb-apply" class="hw-btn">Run TELL (Apply Feedback)</button>
+          <button type="button" id="kb-fb-apply" class="hw-btn">Apply Feedback</button>
         </div>
         <div>${rows || "No feedback yet."}</div>`;
 
       panel.querySelector("#kb-fb-send").addEventListener("click", async () => {
         const txt = (panel.querySelector("#kb-fb-input").value || "").trim();
+        const tgt = ((panel.querySelector("#v53-fb-target") || {}).value || activeMode || "tell").toLowerCase();
         if (txt.length < 3) return;
         await apiJson("/api/doc/feedback", {
           method: "POST",
-          body: JSON.stringify({ project, section: activeSlug || "global", text: txt }),
+          body: JSON.stringify({ project, section: activeSlug || "global", text: txt, target: tgt }),
         });
         panel.classList.add("kb-doc-hidden");
         toggleFeedback();
       });
 
       panel.querySelector("#kb-fb-apply").addEventListener("click", async () => {
+        const tgt = ((panel.querySelector("#v53-fb-target") || {}).value || activeMode || "tell").toLowerCase();
         try {
-          await apiJson("/api/doc/tell/refresh", {
-            method: "POST",
-            body: JSON.stringify({ project }),
-          });
-          showBanner("Queued TELL refresh to apply open Boss feedback.", false);
+          if (tgt === "show" && activeSlug) {
+            await apiJson("/api/doc/show/generate", {
+              method: "POST",
+              body: JSON.stringify({ project, slug: activeSlug }),
+            });
+            showBanner(`Queued SHOW regeneration for ${activeSlug} to apply open SHOW feedback.`, false);
+          } else {
+            await apiJson("/api/doc/tell/refresh", {
+              method: "POST",
+              body: JSON.stringify({ project }),
+            });
+            showBanner("Queued TELL refresh to apply open TELL feedback.", false);
+          }
           await pollQueueStatus();
         } catch (err) {
-          showBanner("TELL refresh failed: " + err.message, true);
+          showBanner("Feedback apply failed: " + err.message, true);
         }
       });
     }

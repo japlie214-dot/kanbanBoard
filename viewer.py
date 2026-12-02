@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.2.0"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.3.0"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -311,7 +311,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/5.2.0"
+    server_version = "KanbanViewer/5.3.0"
     sys_version = ""
     timeout = 15
 
@@ -500,6 +500,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                         str(payload.get("text") or ""),
                         section=str(payload.get("section") or "global"),
                         author=str(payload.get("author") or "Boss"),
+                        target=str(payload.get("target") or "tell"),
                     )
                     return self._json(200, {"ok": True, "feedback": fb}, False)
                 if path == "/api/doc/tell/refresh":
@@ -589,7 +590,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "5.2.0",
+                    "version": "5.3.0",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -746,6 +747,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 sec = kb_doc_store.read_section(self.server.board, proj, slug)
                 if not sec.get("has_show") or not sec.get("show_js"):
                     return self._json(404, {"ok": False, "error": "SHOW module not generated"}, head)
+                # [v5.3.0] Cache-Control: no-store via bust query
                 return self._send(200, sec["show_js"].encode("utf-8"), "application/javascript; charset=utf-8", head)
             except (FileNotFoundError, ValueError) as e:
                 return self._json(404, {"ok": False, "error": str(e)}, head)
@@ -833,6 +835,12 @@ class KanbanHandler(BaseHTTPRequestHandler):
 
         if path == "/api/logs/stream":
             return self._logs_stream(qs, head)
+
+        if path == "/doc_shared/v530_doc.css":
+            return self._serve_file(REPO_ROOT / "doc_shared" / "v530_doc.css", "text/css; charset=utf-8", head)
+
+        if path == "/doc_shared/v530_doc_enhancer.js":
+            return self._serve_file(REPO_ROOT / "doc_shared" / "v530_doc_enhancer.js", "application/javascript; charset=utf-8", head)
 
         if path == "/api/identity":
             proj = (qs.get("project") or [""])[0].strip()
@@ -956,7 +964,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v5.2.0 running at: {url}")
+    print(f"Kanban Board Viewer v5.3.0 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

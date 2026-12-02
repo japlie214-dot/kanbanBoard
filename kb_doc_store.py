@@ -270,7 +270,7 @@ def upsert_section(
     if show_companion_html is not None:
         meta["show_companion_html"] = sanitize_tell_html(show_companion_html)
     if source_tickets is not None:
-        meta["source_tickets"] = list(dict.fromkeys(str(t) for t in source_tickets))
+        meta["source_tickets"] = list(dict.fromkeys(list(meta.get("source_tickets") or []) + [str(t) for t in source_tickets]))
     else:
         meta.setdefault("source_tickets", [])
 
@@ -361,10 +361,11 @@ def _feedback_path(board: Path, project: str) -> Path:
     return doc_root(board, project) / "feedback.jsonl"
 
 
-def list_feedback(board: Path, project: str, status: Optional[str] = None) -> list[dict[str, Any]]:
+def list_feedback(board: Path, project: str, status: Optional[str] = None, target: Optional[str] = None) -> list[dict[str, Any]]:
     p = _feedback_path(board, project)
     if not p.is_file():
         return []
+    t_norm = str(target).strip().lower() if target else ""
     items: list[dict[str, Any]] = []
     for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
@@ -373,6 +374,8 @@ def list_feedback(board: Path, project: str, status: Optional[str] = None) -> li
         try:
             obj = json.loads(line)
             if status and obj.get("status") != status:
+                continue
+            if t_norm and str(obj.get("target") or "tell").lower() != t_norm:
                 continue
             items.append(obj)
         except json.JSONDecodeError:
@@ -391,11 +394,14 @@ def add_feedback(
     text: str,
     section: str = "global",
     author: str = "Boss",
+    target: str = "tell",
 ) -> dict[str, Any]:
     msg = (text or "").strip()
     if len(msg) < 3:
         raise ValueError("Feedback text must be at least 3 characters.")
     sec = "global" if (section or "global").strip().lower() == "global" else validate_slug(section)
+    t_clean = str(target or "tell").strip().lower()
+    t_clean = t_clean if t_clean in ("tell", "show") else "tell"
     items = list_feedback(board, project)
     entry = {
         "id": "fb-" + uuid.uuid4().hex[:8],
@@ -404,6 +410,7 @@ def add_feedback(
         "text": msg,
         "created_at": _now_iso(),
         "status": "open",
+        "target": t_clean,
         "resolved_at": None,
         "resolved_in_version": None,
         "resolution_note": "",

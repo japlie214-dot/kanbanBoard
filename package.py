@@ -68,6 +68,7 @@ CORE_FILES = [
     "scripts/wire_v500.py",
     "scripts/wire_v510.py",
     "scripts/wire_v520.py",
+    "scripts/wire_v530.py",
     "apps/Board.bat",
     "resources/board.html",
     "tests/test_kanban.py",
@@ -84,6 +85,7 @@ CORE_FILES = [
     "tests/test_v500_identity_and_hooks.py",
     "tests/test_v510_epics.py",
     "tests/test_v520_logs_diagram_export_and_cases.py",
+    "tests/test_v530_show_feedback_and_autoreload.py",
 ]
 
 def collect_all_files():

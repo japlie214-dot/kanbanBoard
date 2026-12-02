@@ -467,7 +467,7 @@ def build_tell_prompt(
 ) -> str:
     """Build a self-contained read-only context bundle for kb-doc TELL mode."""
     manifest = kb_doc_store.load_manifest(board, project)
-    open_fb = kb_doc_store.list_feedback(board, project, status="open")
+    open_fb = kb_doc_store.list_feedback(board, project, status="open", target="tell")
     done_tickets = {t["ref"]: t for t in kb_version.scan_project_done_tickets(board, project)}
     touched_epics: set[str] = set()
     ticket_summaries = []
@@ -529,11 +529,12 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         header
         + "You are kb-doc running in SHOW mode (Boss on-demand).\n"
         "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
-        "Generate an interactive 2D Retro Widescreen Cinema (480x270) ESM module targeting `engine.createCinemaStage(container, { duration, scrubberLabel, beats, render(ctx, s) { ... } })` "
-        "(using ONLY `s.snap`, `s.clamp`, `s.springMove`, `s.springTrack`, `s.stagger`, `s.breathe`, `s.boilStep`, `s.createRNG`, `s.ditherRect`, `s.drawCallout`, `s.drawHudCapsule`, `s.drawScanlinesAndVignette`). "
-        "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes, and concrete real-world metaphors or mini-UI instead of abstract orbs.\n"
+        "Generate an interactive 2D Retro Widescreen Cinema (480x270) ESM module targeting `engine.mount(container, { duration, scrubberLabel, beats, render(ctx, { t }) { ... } })` "
+        "(using CinemaEngine v2 helpers: `engine.springMove`, `engine.stagger`, `engine.breathe`, `engine.createRNG`, `engine.boilOffset`, `engine.withCamera`, `engine.drawBackdrop`, `engine.drawCapsule`, `engine.drawSocket`, `engine.drawKeyPiece`, `engine.drawPipe`, `engine.drawBrassTag`, `engine.drawSparks`, `engine.drawSafeHud`, `engine.drawVignette`). "
+        "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes, and a concrete physical-world analogy instead of abstract orbs.\n"
         "Return STRICT JSON ONLY with schema:\n"
-        '{"show_js": "export function mountShow(container, engine, meta) { ... return engine.createCinemaStage(container, { ... }); }", '
+        '{"storyboard": {"physical_analogy": "...", "zoom_target": "...", "beats": [{"label": "...", "start": 0, "end": 4, "caption": "..."}]}, '
+        '"show_js": "export function mountShow(container, engine, meta) { ... return engine.mount(container, { ... }); }", '
         '"show_subtitle": "Short punchy subtitle", '
         '"show_companion_html": "<p>Short companion takeaway.</p>", '
         '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}]}\n\n'
