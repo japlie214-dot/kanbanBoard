@@ -497,6 +497,7 @@ def build_tell_prompt(
         "shipped_tickets": ticket_summaries,
         "current_manifest": manifest,
         "open_boss_feedback": open_fb,
+        "constraint_evidence": kb_doc_constraints.build_constraint_evidence(board, project, shipped_tickets),
     }
     guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "tell")
     header = f"{guide}\n\n---\n\n" if guide else ""
@@ -528,7 +529,9 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         or (bundle.get("meta") or {}).get("source_tickets")
         or [t["ref"] for t in (bundle.get("tickets") or []) if isinstance(t, dict) and t.get("ref")]
     )
-    bundle["constraint_evidence"] = kb_doc_constraints.build_constraint_evidence(board, project, src_tickets)
+    bundle["constraint_evidence"] = kb_doc_constraints.build_constraint_evidence(
+        board, project, src_tickets, tell_html=bundle.get("tell_html") or ""
+    )
     guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "show")
     header = f"{guide}\n\n---\n\n" if guide else ""
     return _append_identity_context(

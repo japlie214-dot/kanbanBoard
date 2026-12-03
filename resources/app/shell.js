@@ -124,7 +124,7 @@
         <button type="button" id="v42-nav-config" class="v42-nav-btn"><span>⚙</span><span class="v42-hide-mini">Config</span></button>
       </nav>
       <div class="v42-sb-foot">
-        <span class="v42-hide-mini">v5.4.0</span>
+        <span class="v42-hide-mini">v5.4.1</span>
         <button type="button" id="v42-btn-theme" class="v42-theme-pill" title="Toggle theme (t)"><span>◐</span><span class="v42-hide-mini">Theme</span></button>
       </div>`;
 

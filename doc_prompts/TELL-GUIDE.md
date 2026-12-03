@@ -17,3 +17,9 @@ Write for engineers who want exact contracts fast. Apply every rule below:
 ## Output Hygiene
 - Emit pure sanitized HTML fragments in `tell_html` (zero `<script>`, zero `style=""`, zero inline `on*` handlers).
 - Vary layout per subsection; supply optional `overrides_css` when a project benefits from custom styling.
+
+<!-- v5.4.1:why-built-this-way -->
+## Why Built This Way (ADR-lite, 2–4 Bullets)
+When a subsection protects against non-obvious failure modes, include a compact `<h3>Why Built This Way</h3>` bullet list (2–4 one-line bullets):
+- Format each bullet as **Naive approach → Failure mode avoided → Chosen safeguard** (1 sentence max).
+- Ground bullets in `constraint_evidence` (Cases, agent `Constraint:` notes, Pluto negative tests, or `epic.md`); omit this subsection only for trivial glue code.

@@ -19,3 +19,9 @@ description: "Central Kanban workflow. Load when creating, claiming, updating, r
 - **One feature = one epic:** Name each epic after the concrete feature or initiative it delivers; use a short-lived release-polish epic (e.g., `v510-polish`) for stray 1-off hotfixes.
 - **Define the outcome on creation:** Pass a concrete 1-line `epic_summary` (and optional `epic_body` for shared contracts) inline on the first `kanban_ticket(action="create")` call, and keep `epic.md` current via `kanban_doc`.
 - **Close when shipped:** Once every ticket in an epic reaches `done`, close it via `kanban_project(action="epic_complete", project, epic)` so completed epics stay crisp records instead of attracting unrelated tickets.
+
+<!-- v5.4.1:constraint-note -->
+## Recording Pre-Empted Constraints (Optional, Clean QA Passes)
+When you anticipate a failure mode up front and pass QA cleanly (no Case filed), add a single `Constraint:` line inside `## Prove` or your `done` transition note:
+- Format: `Constraint: <naive approach> breaks when <condition> -> <chosen safeguard>`
+- Keep it to 1 line per real trade-off; skip for trivial edits. `kb-doc` automatically mines these lines and Pluto negative tests for `TELL` and `SHOW`.
