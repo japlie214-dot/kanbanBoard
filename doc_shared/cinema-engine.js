@@ -596,6 +596,170 @@
     ctx.restore();
   }
 
+  function drawGear(ctx, cx, cy, r, angleRad, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const o = opts || {};
+    const rad = r || 20;
+    const teeth = Math.max(6, Math.min(20, o.teeth || 10));
+    const outer = rad + (o.toothDepth || Math.max(3.5, rad * 0.18));
+    const inner = rad - 1.5;
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.translate(cx, cy);
+    ctx.rotate(angleRad || 0);
+    ctx.fillStyle = o.fill || "#162032";
+    ctx.strokeStyle = o.stroke || "#38BDF8";
+    ctx.lineWidth = o.lineWidth || 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < teeth * 2; i++) {
+      const a0 = (i / (teeth * 2)) * Math.PI * 2;
+      const a1 = ((i + 0.65) / (teeth * 2)) * Math.PI * 2;
+      const rr = i % 2 === 0 ? outer : inner;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+      else ctx.lineTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+      ctx.lineTo(Math.cos(a1) * rr, Math.sin(a1) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = o.hubFill || "#0B1120";
+    ctx.fill();
+    ctx.stroke();
+    if (o.pinned) {
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = o.pinColor || "#F59E0B";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawScaleBeam(ctx, cx, cy, halfW, tiltRad, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const o = opts || {};
+    const hw = halfW || 56;
+    const tilt = clamp(Number(tiltRad) || 0, -0.45, 0.45);
+    const stroke = o.stroke || "#94A3B8";
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    // Fulcrum triangle
+    ctx.fillStyle = o.fulcrumFill || "#1E293B";
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 2);
+    ctx.lineTo(cx - 11, cy + 22);
+    ctx.lineTo(cx + 11, cy + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Tilted beam & hanging pans
+    const lx = cx - Math.cos(tilt) * hw, ly = cy - Math.sin(tilt) * hw;
+    const rx = cx + Math.cos(tilt) * hw, ry = cy + Math.sin(tilt) * hw;
+    ctx.strokeStyle = o.beamColor || "#E2E8F0";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+    ctx.fillStyle = o.pivotColor || "#F59E0B";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    [lx, rx].forEach((px, i) => {
+      const py = i === 0 ? ly : ry;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - 10, py + 15);
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + 10, py + 15);
+      ctx.stroke();
+      ctx.fillStyle = o.panFill || "#0F172A";
+      ctx.fillRect(px - 13, py + 15, 26, 4);
+      ctx.strokeRect(px - 13, py + 15, 26, 4);
+    });
+    ctx.restore();
+  }
+
+  function drawTank(ctx, x, y, w, h, fillRatio, opts) {
+    if (![x, y, w, h].every(Number.isFinite)) return;
+    const o = opts || {};
+    const ratio = clamp(Number(fillRatio) || 0, 0, 1);
+    const waveT = Number(o.waveT || 0);
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.fillStyle = o.bg || "rgba(15, 23, 42, 0.85)";
+    ctx.strokeStyle = o.stroke || "#64748B";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, 5);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+    if (ratio > 0.01) {
+      ctx.save();
+      ctx.clip();
+      const fh = h * ratio;
+      const topY = y + h - fh;
+      ctx.fillStyle = o.liquidColor || "rgba(56, 189, 248, 0.48)";
+      ctx.beginPath();
+      ctx.moveTo(x, y + h);
+      ctx.lineTo(x, topY);
+      for (let sx = 0; sx <= w; sx += 8) {
+        ctx.lineTo(x + sx, topY + Math.sin(sx * 0.14 + waveT * 4) * 2.2);
+      }
+      ctx.lineTo(x + w, y + h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = o.surfaceColor || "#7DD3FC";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, 5);
+    else ctx.rect(x, y, w, h);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawChannel(ctx, points, opts) {
+    if (!Array.isArray(points) || points.length < 2) return;
+    const o = opts || {};
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = o.wallColor || "#334155";
+    ctx.lineWidth = (o.width || 8) + 3;
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+    ctx.stroke();
+    ctx.strokeStyle = o.flowColor || "#0C4A6E";
+    ctx.lineWidth = o.width || 8;
+    ctx.stroke();
+    if (typeof o.pulse === "number") {
+      const count = o.drops || 3;
+      const baseP = o.pulse;
+      ctx.fillStyle = o.dropColor || "#7DD3FC";
+      for (let d = 0; d < count; d++) {
+        const u = ((baseP + d / count) % 1 + 1) % 1;
+        const seg = Math.min(points.length - 2, Math.floor(u * (points.length - 1)));
+        const localU = u * (points.length - 1) - seg;
+        const px = lerp(points[seg][0], points[seg + 1][0], localU);
+        const py = lerp(points[seg][1], points[seg + 1][1], localU);
+        ctx.beginPath();
+        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawSafeHud(ctx, t, beats, theme) {
     const list = Array.isArray(beats) && beats.length ? beats : [{ label: "Scene", start: 0, end: 12, caption: "" }];
     const th = Object.assign({}, DEFAULT_THEME, theme || {});
@@ -774,17 +938,36 @@
     let playing = true;
     let destroyed = false;
     let narrating = false;
+    let speechBusy = false;
+    let speechGen = 0;
+    let speechSafetyTimer = 0;
     let audioManifest = null;
     let audioPromise = null;
+    let manifestLoaded = false;
     let currentAudio = null;
     let lastSpokenBeat = -1;
     let elapsed = 0;
+    let liveTime = 0;
     let lastNow = performance.now();
     let rafId = 0;
 
+    function clearSpeechSafety() {
+      if (speechSafetyTimer) {
+        clearTimeout(speechSafetyTimer);
+        speechSafetyTimer = 0;
+      }
+    }
+
     function stopSpeech() {
+      speechGen++;
+      clearSpeechSafety();
+      speechBusy = false;
       if (currentAudio) {
-        try { currentAudio.pause(); } catch (_) {}
+        try {
+          currentAudio.onended = null;
+          currentAudio.onerror = null;
+          currentAudio.pause();
+        } catch (_) {}
         currentAudio = null;
       }
       if (global.speechSynthesis && typeof global.speechSynthesis.cancel === "function") {
@@ -795,14 +978,15 @@
     function loadManifestOnce() {
       if (audioPromise) return audioPromise;
       if (!meta.project || !meta.slug || typeof global.fetch !== "function") {
+        manifestLoaded = true;
         audioPromise = Promise.resolve(null);
         return audioPromise;
       }
       const url = `/api/doc/audio?project=${encodeURIComponent(meta.project)}&slug=${encodeURIComponent(meta.slug)}&file=manifest.json`;
       audioPromise = global.fetch(url)
         .then((r) => (r.ok ? r.json() : null))
-        .then((data) => { audioManifest = data; return data; })
-        .catch(() => null);
+        .then((data) => { audioManifest = data; manifestLoaded = true; return data; })
+        .catch(() => { manifestLoaded = true; return null; });
       return audioPromise;
     }
 
@@ -813,20 +997,39 @@
         ? audioManifest.beats.find((x) => x.index === idx)
         : null;
       stopSpeech();
+      const myGen = ++speechGen;
+      const finishSpeech = () => {
+        if (myGen !== speechGen) return;
+        clearSpeechSafety();
+        speechBusy = false;
+      };
       if (mBeat && mBeat.file && meta.project && meta.slug && typeof Audio === "function") {
         const src = `/api/doc/audio?project=${encodeURIComponent(meta.project)}&slug=${encodeURIComponent(meta.slug)}&file=${encodeURIComponent(mBeat.file)}`;
+        speechBusy = true;
         currentAudio = new Audio(src);
+        currentAudio.onended = finishSpeech;
+        currentAudio.onerror = finishSpeech;
+        const maxMs = clamp(Math.round(((Number(mBeat.duration_s) || 10) + 4) * 1000), 5000, 20000);
+        speechSafetyTimer = global.setTimeout(finishSpeech, maxMs);
         const playRes = currentAudio.play();
-        if (playRes && typeof playRes.catch === "function") playRes.catch(() => {});
+        if (playRes && typeof playRes.catch === "function") playRes.catch(finishSpeech);
         return;
       }
       const text = String(b.narration || (mBeat && mBeat.text) || b.so || b.caption || "").trim();
       if (text && global.speechSynthesis && typeof global.SpeechSynthesisUtterance === "function") {
         try {
+          speechBusy = true;
           const utt = new global.SpeechSynthesisUtterance(text);
-          utt.rate = 1.03;
+          utt.rate = 1.04;
+          utt.onend = finishSpeech;
+          utt.onerror = finishSpeech;
+          const words = text.split(/\s+/).filter(Boolean).length;
+          const estMs = clamp(Math.round((words / 1.8) * 1000) + 2500, 4000, 18000);
+          speechSafetyTimer = global.setTimeout(finishSpeech, estMs);
           global.speechSynthesis.speak(utt);
-        } catch (_) {}
+        } catch (_) {
+          finishSpeech();
+        }
       }
     }
 
@@ -863,6 +1066,7 @@
       if (!playing) stopSpeech();
     });
     restartBtn.addEventListener("click", () => {
+      stopSpeech();
       elapsed = 0;
       playing = true;
       playBtn.textContent = "Pause";
@@ -876,13 +1080,14 @@
       playBtn.textContent = "Play";
       lastNow = performance.now();
       stopSpeech();
+      lastSpokenBeat = -1;
       drawFrame();
     });
 
     function onKey(e) {
       if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
-      else if (e.key === "r" || e.key === "R") { elapsed = 0; lastNow = performance.now(); lastSpokenBeat = -1; drawFrame(); }
+      else if (e.key === "r" || e.key === "R") { stopSpeech(); elapsed = 0; lastNow = performance.now(); lastSpokenBeat = -1; drawFrame(); }
     }
     window.addEventListener("keydown", onKey);
 
@@ -894,6 +1099,7 @@
       ctx.imageSmoothingQuality = "high";
       renderFn(ctx, {
         t: elapsed,
+        liveT: liveTime,
         duration,
         beats,
         meta,
@@ -934,6 +1140,10 @@
         drawCoin,
         drawPadlock,
         drawDial,
+        drawGear,
+        drawScaleBeam,
+        drawTank,
+        drawChannel,
         drawSafeHud,
       });
       ctx.restore();
@@ -945,7 +1155,7 @@
           chapBtns[i].classList.toggle("active", elapsed >= Number(b.start) && elapsed < Number(b.end || duration));
         }
       });
-      if (narrating && curIdx !== lastSpokenBeat) {
+      if (narrating && manifestLoaded && curIdx !== lastSpokenBeat) {
         lastSpokenBeat = curIdx;
         speakBeat(curIdx);
       }
@@ -953,12 +1163,21 @@
 
     function loop(now) {
       if (destroyed) return;
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      const dt = clamp((now - lastNow) / 1000, 0, 0.05);
       lastNow = now;
       if (playing) {
-        const nextElapsed = (elapsed + dt) % duration;
-        if (nextElapsed < elapsed) lastSpokenBeat = -1;
-        elapsed = nextElapsed;
+        liveTime += dt;
+        const curIdx = currentBeatIndex(elapsed);
+        const curEnd = Number((beats[curIdx] && beats[curIdx].end) || duration);
+        if (narrating && speechBusy && beats.length) {
+          // Audio-video sync gate: allow beat visuals to finish up to hold point, never cut off mid-sentence
+          const holdPoint = Math.max(Number((beats[curIdx] && beats[curIdx].start) || 0) + 0.05, curEnd - 0.08);
+          elapsed = clamp(Math.min(elapsed + dt, holdPoint), 0, duration);
+        } else {
+          const nextElapsed = (elapsed + dt) % duration;
+          if (nextElapsed < elapsed) lastSpokenBeat = -1;
+          elapsed = clamp(nextElapsed, 0, duration);
+        }
       }
       drawFrame();
       rafId = requestAnimationFrame(loop);
@@ -975,9 +1194,11 @@
         window.removeEventListener("keydown", onKey);
         container.innerHTML = "";
       },
-      seek(sec) { elapsed = clamp(Number(sec) || 0, 0, duration); lastSpokenBeat = -1; drawFrame(); },
+      seek(sec) { stopSpeech(); elapsed = clamp(Number(sec) || 0, 0, duration); lastSpokenBeat = -1; drawFrame(); },
       play() { playing = true; playBtn.textContent = "Pause"; lastNow = performance.now(); },
       pause() { playing = false; playBtn.textContent = "Play"; stopSpeech(); },
+      isSpeechBusy() { return speechBusy; },
+      isNarrating() { return narrating; },
     };
   }
 
@@ -992,7 +1213,8 @@
     ditherRect, drawCallout, drawHudCapsule, drawScanlinesAndVignette,
     withCamera, drawBackdrop, drawVignette, drawStarPath, drawCapsule, drawSocket,
     drawKeyPiece, drawPipe, drawBadge, drawBrassTag, drawSparks,
-    drawCurvedArrow, drawCoin, drawPadlock, drawDial, drawSafeHud,
+    drawCurvedArrow, drawCoin, drawPadlock, drawDial, drawGear, drawScaleBeam,
+    drawTank, drawChannel, drawSafeHud,
     createCinemaStage, mount,
   };
 

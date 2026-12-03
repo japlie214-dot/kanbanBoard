@@ -541,10 +541,10 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         header
         + "You are kb-doc running in SHOW mode (Boss on-demand).\n"
         "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
-        "Use `CONTEXT_BUNDLE.constraint_evidence` (`cases`, `preempted_constraints`, `pluto_tests`, `tell_decisions`, `tickets`) so the animation starts naive, introduces the concrete failure (`but`), fixes only what broke (`so`), names the real mechanism (`term`), stress-tests one edge case, and supplies one spoken sentence per beat (`narration`).\n"
-        "You have FULL native HTML5 Canvas 2D (`ctx`) illustration freedom inside a crisp 2x HiDPI 480x270 logical stage (`x in [34..446], y in [38..224]` safe zone): draw real domain props and mechanics directly with `ctx.beginPath()`, `arc`, `bezierCurveTo`, gradients, dials, coins, locks, rain/sun clouds, coops, etc. Do NOT limit yourself to wireframe boxes and stars.\n"
-        "Target `engine.mount(container, { duration, scrubberLabel, beats, meta, render(ctx, { t }) { engine.drawBackdrop(ctx); ... engine.drawSafeHud(ctx, t, beats); engine.drawVignette(ctx); } })`. "
-        "Note: `engine.boilOffset(t, seed, amp)` returns a scalar NUMBER (never `.x`/`.y`); use `engine.easeSpring(progress01)` for `[0..1]` progress curves or `engine.springMove(t, t0, fromVal, toVal, 'snappy')`; keep `withCamera` zoom `<= 1.32`. "
+        "Use `CONTEXT_BUNDLE.constraint_evidence` (`cases`, `preempted_constraints`, `pluto_tests`, `tell_decisions`, `tickets`) to turn this concept into ONE living cutaway physical machine inside a crisp 2x HiDPI 480x270 Canvas (`render(ctx, { t, liveT })`) where mute viewers immediately grasp why it works without reading paragraphs.\n"
+        "Ban wireframe telemetry cards and text dashboards: give abstract logic real body & motion (`drawGear`, `drawScaleBeam`, `drawTank`, `drawChannel`, `drawCoin`, `drawPadlock`, `drawDial`, plus custom Canvas 2D coops/pistons/valves/belts/crops inside safe stage `x in [34..446], y in [38..224]`).\n"
+        "Use `t` for beat choreography, `liveT` for continuous ambient motion (rotating gears, flowing channels, tank waves) so held narration beats never freeze, and keep each beat's `narration` to a crisp 8-12 words. "
+        "Note: `engine.boilOffset(t, seed, amp)` returns a scalar NUMBER (never `.x`/`.y`); use `engine.easeSpring(progress01)` for `[0..1]` curves; keep `withCamera` zoom `<= 1.28`. "
         "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes.\n"
         "Return STRICT JSON ONLY with schema:\n"
         '{"storyboard": {"physical_analogy": "...", "zoom_target": "...", "beats": [{"label": "...", "start": 0, "end": 4.5, "but": "...", "so": "...", "term": "...", "narration": "..."}]}, '

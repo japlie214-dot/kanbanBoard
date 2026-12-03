@@ -197,6 +197,186 @@ console.log(JSON.stringify({ es0, es5, es1, smLegacyBug, hudTxt, tagX: tagEntry.
         still_good = kb_doc_store.read_section(self.board, "demo", "core")
         self.assertIn("drawDial", still_good["show_js"])
 
+    def test_04_mechanical_cutaway_helpers_and_audio_beat_sync(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        probe = r'''
+import fs from "node:fs";
+import vm from "node:vm";
+
+const src = fs.readFileSync(process.argv[1], "utf8");
+
+const createdAudios = [];
+let rafCb = null;
+let fakeNow = 0;
+
+function makeEl(tag) {
+  const el = {
+    tagName: tag.toUpperCase(),
+    className: "",
+    textContent: "",
+    innerHTML: "",
+    type: "",
+    min: "",
+    max: "",
+    value: "0",
+    width: 0,
+    height: 0,
+    title: "",
+    attrs: {},
+    children: [],
+    classList: {
+      classes: new Set(),
+      toggle(c, on) { if (on) this.classes.add(c); else this.classes.delete(c); },
+      contains(c) { return this.classes.has(c); },
+    },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    appendChild(ch) { this.children.push(ch); return ch; },
+    addEventListener(ev, fn) { el._ev = el._ev || {}; el._ev[ev] = fn; },
+    click() { if (this._ev && this._ev.click) this._ev.click({ preventDefault() {} }); },
+    getContext() {
+      const ops = [];
+      const noop = () => {};
+      return {
+        ops,
+        save: noop, restore: noop, setTransform: noop, translate: noop, scale: noop, rotate: noop,
+        beginPath: noop, closePath: noop, fill: noop, stroke: noop, clip: noop,
+        moveTo: noop, lineTo: noop, quadraticCurveTo: noop, bezierCurveTo: noop,
+        arc: (...a) => ops.push({ op: "arc", a }),
+        ellipse: (...a) => ops.push({ op: "ellipse", a }),
+        rect: (...a) => ops.push({ op: "rect", a }),
+        roundRect: (...a) => ops.push({ op: "roundRect", a }),
+        fillRect: (...a) => ops.push({ op: "fillRect", a }),
+        strokeRect: (...a) => ops.push({ op: "strokeRect", a }),
+        fillText: (txt, x, y) => ops.push({ op: "fillText", txt, x, y }),
+        measureText: (txt) => ({ width: String(txt).length * 6 }),
+        createLinearGradient: () => ({ addColorStop: noop }),
+        createRadialGradient: () => ({ addColorStop: noop }),
+        setLineDash: noop,
+      };
+    },
+  };
+  return el;
+}
+
+class FakeAudio {
+  constructor(src) {
+    this.src = src;
+    this.onended = null;
+    this.onerror = null;
+    createdAudios.push(this);
+  }
+  play() { return Promise.resolve(); }
+  pause() {}
+}
+
+const sandbox = {
+  window: null,
+  document: {
+    createElement: (tag) => makeEl(tag),
+  },
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  performance: { now: () => fakeNow },
+  requestAnimationFrame: (cb) => { rafCb = cb; return 1; },
+  cancelAnimationFrame: () => {},
+  fetch: () => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve({
+      beats: [
+        { index: 0, file: "beat_0.wav", duration_s: 6.0, text: "Weight pushes lever down." },
+        { index: 1, file: "beat_1.wav", duration_s: 3.0, text: "Valve opens tank." },
+      ],
+    }),
+  }),
+  Audio: FakeAudio,
+  setTimeout,
+  clearTimeout,
+  console,
+  Math,
+  Number,
+  String,
+  Array,
+  Object,
+  Set,
+  JSON,
+  Promise,
+  encodeURIComponent,
+};
+sandbox.window = sandbox;
+vm.runInNewContext(src, sandbox);
+
+const E = sandbox.CinemaEngine;
+const frames = [];
+const container = makeEl("div");
+const stage = E.mount(container, {
+  duration: 6,
+  beats: [
+    { label: "BEAM", start: 0, end: 3, narration: "Weight pushes lever down." },
+    { label: "TANK", start: 3, end: 6, narration: "Valve opens tank." },
+  ],
+  meta: { project: "demo", slug: "core" },
+  render(ctx, args) {
+    frames.push({ t: Number(args.t.toFixed(3)), liveT: Number(args.liveT.toFixed(3)) });
+    E.drawGear(ctx, 100, 100, 24, args.liveT, { teeth: 10, pinned: true });
+    E.drawScaleBeam(ctx, 240, 120, 60, 0.2, {});
+    E.drawTank(ctx, 360, 100, 40, 60, 0.65, { waveT: args.liveT });
+    E.drawChannel(ctx, [[120, 100], [360, 100]], { pulse: args.liveT, drops: 3 });
+  },
+});
+
+const narrateBtn = container.children[0].children[2].children[2];
+narrateBtn.click();
+await new Promise((r) => setTimeout(r, 20));
+
+const busyOnStart = stage.isSpeechBusy() && stage.isNarrating();
+
+// Pluto edge case: vsync timestamp slightly earlier than performance.now() must clamp dt >= 0 (never negative elapsed!)
+rafCb(fakeNow - 15);
+const firstTickT = frames[frames.length - 1].t;
+
+// Step RAF across 0.0 -> 4.0s while Beat 0 audio has NOT ended yet:
+// t must hold near curEnd - 0.08 (= 2.92s) while liveT continues advancing!
+for (let i = 0; i < 80; i++) {
+  fakeNow += 50;
+  rafCb(fakeNow);
+}
+const heldFrame = frames[frames.length - 1];
+
+// Finish Beat 0 audio and advance RAF 5 steps -> t must cross 3.0 into Beat 1!
+createdAudios[0].onended();
+for (let i = 0; i < 5; i++) {
+  fakeNow += 50;
+  rafCb(fakeNow);
+}
+const releasedFrame = frames[frames.length - 1];
+
+console.log(JSON.stringify({
+  busyOnStart,
+  firstTickT,
+  audioCount: createdAudios.length,
+  heldT: heldFrame.t,
+  heldLiveT: heldFrame.liveT,
+  releasedT: releasedFrame.t,
+  hasMechanical: typeof E.drawGear === "function" && typeof E.drawScaleBeam === "function" && typeof E.drawTank === "function" && typeof E.drawChannel === "function",
+}));
+stage.destroy();
+'''
+        res = subprocess.run(
+            [node, "--input-type=module", "-e", probe, str(ROOT / "doc_shared" / "cinema-engine.js")],
+            capture_output=True, text=True, check=True, timeout=15,
+        )
+        out = json.loads(res.stdout.strip())
+        self.assertTrue(out["hasMechanical"])
+        self.assertGreaterEqual(out["firstTickT"], 0.0, f"RAF vsync earlier than lastNow caused negative elapsed: {out}")
+        self.assertTrue(out["busyOnStart"])
+        self.assertLessEqual(out["heldT"], 2.95, f"Video should hold before beat 0 end while audio speaks: {out}")
+        self.assertGreaterEqual(out["heldT"], 2.85)
+        self.assertGreater(out["heldLiveT"], 3.5, "liveT ambient physics should keep flowing during speech hold")
+        self.assertGreater(out["releasedT"], 3.0, f"Video should advance past beat 0 once audio.onended fires: {out}")
+        self.assertGreaterEqual(out["audioCount"], 2, "Beat 1 audio should trigger immediately after beat 0 ends")
+
 
 if __name__ == "__main__":
     unittest.main()

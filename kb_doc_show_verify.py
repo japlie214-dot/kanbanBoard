@@ -182,7 +182,7 @@ try {
         currentCamZoom = 1;
         matrixDepth = 0;
         capturedOpts.render(ctxProxy, {
-          t, duration: dur, beats, meta: { project: "verify", slug: "verify" },
+          t, liveT: t, duration: dur, beats, meta: { project: "verify", slug: "verify" },
           width: realEngine.W, height: realEngine.H, engine: engineProxy,
           snap: realEngine.snap, clamp: realEngine.clamp, lerp: realEngine.lerp,
           smoothstep: realEngine.smoothstep, easeSpring: realEngine.easeSpring,
@@ -201,6 +201,8 @@ try {
           drawSparks: realEngine.drawSparks, drawCurvedArrow: realEngine.drawCurvedArrow,
           drawCoin: realEngine.drawCoin, drawPadlock: realEngine.drawPadlock,
           drawDial: realEngine.drawDial, drawSafeHud: realEngine.drawSafeHud,
+          drawGear: realEngine.drawGear, drawScaleBeam: realEngine.drawScaleBeam,
+          drawTank: realEngine.drawTank, drawChannel: realEngine.drawChannel,
         });
         minOps = Math.min(minOps, ops.length);
         sigs.add(ops.join("|"));
