@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import kb_doc_constraints
+import kb_doc_show_verify
 import kb_doc_store
 import kb_doc_tts
 import kb_doc_v401
@@ -540,10 +541,11 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         header
         + "You are kb-doc running in SHOW mode (Boss on-demand).\n"
         "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
-        "Use `CONTEXT_BUNDLE.constraint_evidence` (`cases`, `tickets`, `key_constraints`) so the animation starts naive, introduces the concrete failure (`but`), fixes only what broke (`so`), names the real mechanism (`term`), stress-tests one edge case, and supplies one spoken sentence per beat (`narration`).\n"
-        "Generate an interactive 2D Retro Widescreen Cinema (480x270) ESM module targeting `engine.mount(container, { duration, scrubberLabel, beats, meta, render(ctx, { t }) { ... engine.drawSafeHud(ctx, t, beats); engine.drawVignette(ctx); } })` "
-        "(using CinemaEngine v2.1 helpers: `engine.springMove`, `engine.stagger`, `engine.breathe`, `engine.createRNG`, `engine.boilOffset`, `engine.withCamera`, `engine.drawBackdrop`, `engine.drawCapsule`, `engine.drawSocket`, `engine.drawKeyPiece`, `engine.drawPipe`, `engine.drawBrassTag`, `engine.drawSparks`, `engine.drawSafeHud`, `engine.drawVignette`). "
-        "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes, and a concrete physical-world analogy instead of abstract orbs.\n"
+        "Use `CONTEXT_BUNDLE.constraint_evidence` (`cases`, `preempted_constraints`, `pluto_tests`, `tell_decisions`, `tickets`) so the animation starts naive, introduces the concrete failure (`but`), fixes only what broke (`so`), names the real mechanism (`term`), stress-tests one edge case, and supplies one spoken sentence per beat (`narration`).\n"
+        "You have FULL native HTML5 Canvas 2D (`ctx`) illustration freedom inside a crisp 2x HiDPI 480x270 logical stage (`x in [34..446], y in [38..224]` safe zone): draw real domain props and mechanics directly with `ctx.beginPath()`, `arc`, `bezierCurveTo`, gradients, dials, coins, locks, rain/sun clouds, coops, etc. Do NOT limit yourself to wireframe boxes and stars.\n"
+        "Target `engine.mount(container, { duration, scrubberLabel, beats, meta, render(ctx, { t }) { engine.drawBackdrop(ctx); ... engine.drawSafeHud(ctx, t, beats); engine.drawVignette(ctx); } })`. "
+        "Note: `engine.boilOffset(t, seed, amp)` returns a scalar NUMBER (never `.x`/`.y`); use `engine.easeSpring(progress01)` for `[0..1]` progress curves or `engine.springMove(t, t0, fromVal, toVal, 'snappy')`; keep `withCamera` zoom `<= 1.32`. "
+        "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes.\n"
         "Return STRICT JSON ONLY with schema:\n"
         '{"storyboard": {"physical_analogy": "...", "zoom_target": "...", "beats": [{"label": "...", "start": 0, "end": 4.5, "but": "...", "so": "...", "term": "...", "narration": "..."}]}, '
         '"show_js": "export function mountShow(container, engine, meta) { ... return engine.mount(container, { duration: 18, beats, meta, render(ctx, { t }) { ... } }); }", '
@@ -658,6 +660,26 @@ def run_show_generate(
         show_js = str(payload.get("show_js") or "").strip()
         if not show_js:
             raise ValueError("kb-doc returned empty show_js.")
+        strict_verify = executor is None
+        ver = kb_doc_show_verify.verify_show_js(show_js, strict=strict_verify)
+        if not ver["ok"]:
+            issues = "; ".join((ver.get("fatal") or []) + (ver.get("warnings") or []))
+            repair_prompt = (
+                prompt
+                + "\n\n[PREVIOUS SHOW_JS FAILED RUNTIME VERIFICATION — FIX EVERY ISSUE BELOW AND RETURN VALID STRICT JSON ONLY]\n"
+                + f"Verification issues: {issues}\n"
+                + "Checklist: `boilOffset` returns a scalar number (never `.x`/`.y`), use `engine.easeSpring(u)` for 0..1 progress, "
+                + "keep text inside x=[34..446] y=[38..224], ensure animations visibly move across beats.\n"
+                + f"Broken show_js:\n{show_js[:3500]}\n"
+            )
+            payload2, b2, fb2, rep_attempts = _run_with_fallback_detailed(board, cfg, repair_prompt, executor=executor)
+            attempts.extend(rep_attempts)
+            cand2 = str((payload2 or {}).get("show_js") or "").strip()
+            if cand2:
+                payload, backend_used, fallback_used, show_js = payload2, b2, fb2, cand2
+                ver = kb_doc_show_verify.verify_show_js(show_js, strict=strict_verify)
+            if ver.get("fatal"):
+                raise ValueError("SHOW JS failed runtime verification: " + "; ".join(ver["fatal"]))
         kb_doc_v401.snapshot_section(board, project, slug)
         kb_doc_store.upsert_section(
             board,

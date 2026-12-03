@@ -43,6 +43,7 @@ CORE_FILES = [
     "kb_doc_export.py",
     "kb_doc_queue.py",
     "kb_doc_runner.py",
+    "kb_doc_show_verify.py",
     "kb_doc_store.py",
     "kb_doc_tts.py",
     "kb_doc_v401.py",
@@ -92,6 +93,7 @@ CORE_FILES = [
     "tests/test_v530_show_feedback_and_autoreload.py",
     "tests/test_v540_constraint_chain_and_tts.py",
     "tests/test_v541_preempted_constraints.py",
+    "tests/test_v542_show_engine_and_verifier.py",
 ]
 
 def collect_all_files():

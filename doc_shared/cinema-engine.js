@@ -1,11 +1,11 @@
-/* doc_shared/cinema-engine.js — KanbanBoard v5.3.0 Clean-Room CinemaEngine v2 (with full v1 compat)
+/* doc_shared/cinema-engine.js — KanbanBoard v5.4.2 HiDPI CinemaEngine (full v1+v2+v2.1 compat)
  *
- * Unified deterministic 480x270 widescreen canvas engine combining:
- *   - World-space camera rig (`withCamera`) for optional close-up zooms
- *   - Closed-form deterministic springs (`springMove` v1+v2 overloads), `stagger`, `breathe`, seeded `createRNG`, `boilOffset`
- *   - Physical-mechanism drawing primitives (capsules, star/hex/circle sockets, keys, brass tags, pipes, sparks)
- *   - Engine-owned Safe HUD & Auto-Clamped Caption Pocket (`drawSafeHud`) — zero overlap, zero clipping
- *   - Legacy v1 primitives (`ditherRect`, `drawCallout`, `drawHudCapsule`, `drawScanlinesAndVignette`, `createCinemaStage`)
+ * Director, camera & playback rig for 480x270 logical widescreen Canvas rendered at 2x HiDPI (960x540):
+ *   - Crisp anti-aliased vector rendering (DPR=2 backing store, logical 480x270 coordinates)
+ *   - Unambiguous deterministic springs: `easeSpring(progress 0..1)` & `springMove(t, t0, from, to)`
+ *   - Forgiving physical/vector helpers (`drawBadge`, `drawBrassTag`, `drawPipe`, `drawSparks`, `drawKeyPiece`,
+ *     `drawCurvedArrow`, `drawCoin`, `drawPadlock`, `drawDial`) plus full native Canvas 2D freedom via `ctx`
+ *   - Engine-owned Safe HUD & two-phase `BUT -> SO + TERM` Caption Pocket + `🔇/🔊 Narrate` toggle
  *   - Strict-CSP compliant: zero inline styles, zero non-deterministic RNG, zero wall-clock timers.
  */
 (function (global) {
@@ -13,6 +13,7 @@
 
   const W = 480;
   const H = 270;
+  const DPR = 2;
   const WIDTH = W;
   const HEIGHT = H;
 
@@ -37,8 +38,8 @@
   };
 
   const DEFAULT_THEME = {
-    bg: "#070B12",
-    grid: "#152033",
+    bg: "#090E17",
+    grid: "#182438",
     accent: "#3B82F6",
     ok: "#10B981",
     warn: "#F59E0B",
@@ -46,18 +47,35 @@
     sky: "#38BDF8",
     text: "#F8FAFC",
     muted: "#94A3B8",
-    hudBg: "rgba(7, 11, 18, 0.92)",
+    hudBg: "rgba(9, 14, 23, 0.92)",
   };
+
+  const UI_FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  const MONO_FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function snap(v) { return Math.round(v) | 0; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function smoothstep(e0, e1, x) {
-    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    const d = e1 - e0;
+    const t = clamp(d === 0 ? (x >= e1 ? 1 : 0) : (x - e0) / d, 0, 1);
     return t * t * (3 - 2 * t);
   }
   function easeOutCubic(u) { const c = clamp(u, 0, 1); return 1 - Math.pow(1 - c, 3); }
   function easeInQuad(u) { const c = clamp(u, 0, 1); return c * c; }
+
+  /** Clean 0..1 overshoot spring curve for progress u in [0, 1]. */
+  function easeSpring(u, preset) {
+    const x = clamp(Number(u) || 0, 0, 1);
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    const p = SPRING[preset] || SPRING.snappy;
+    const elapsed = x * 1.1;
+    const wd = p.omega * Math.sqrt(Math.max(0.001, 1 - p.zeta * p.zeta));
+    const decay = Math.exp(-p.zeta * p.omega * elapsed);
+    const val = 1 - decay * (Math.cos(wd * elapsed) + (p.zeta / Math.sqrt(1 - p.zeta * p.zeta)) * Math.sin(wd * elapsed));
+    return x > 0.96 ? lerp(val, 1, (x - 0.96) / 0.04) : val;
+  }
 
   function springProgress(t, t0, preset) {
     const dt = t - t0;
@@ -73,6 +91,10 @@
     // v1 compat: springMove(t, t0, from, to, preset)
     if (arguments.length >= 4 && typeof c === "number" && typeof d === "number") {
       return c + (d - c) * springProgress(a, b, preset);
+    }
+    // Forgiving compat: springMove(0, 1, progress) -> treat as 0..1 normalized spring
+    if (arguments.length === 3 && a === 0 && b === 1 && typeof c === "number") {
+      return easeSpring(c);
     }
     // v2 normalized [0..1] response: springMove(elapsed, stiffnessOrPreset, damping)
     const elapsed = a;
@@ -101,7 +123,7 @@
   function stagger(t, idx, stepSec, delaySec) {
     return delaySec !== undefined
       ? Math.max(0, t - (delaySec || 0) - idx * (stepSec || 0.1))
-      : t - idx * (stepSec || 0.1);
+      : Math.max(0, t - idx * (stepSec || 0.1));
   }
 
   function breathe(t, amp, freq) {
@@ -145,40 +167,67 @@
     const o = typeof opts === "string" ? { border: opts } : (opts || {});
     ctx.save();
     ctx.globalAlpha = clamp(o.alpha == null ? 1 : o.alpha, 0, 1);
-    ctx.font = "bold 9px monospace";
-    const tw = Math.ceil(ctx.measureText(text).width);
-    const bx = snap(x), by = snap(y), bw = tw + 12, bh = 17;
-    ctx.fillStyle = o.bg || "#0B0D12";
+    ctx.font = `600 9.5px ${UI_FONT}`;
+    const label = String(text || "");
+    const tw = Math.ceil(ctx.measureText(label).width);
+    const bw = Math.min(W - 16, tw + 14), bh = 18;
+    const rawX = o.align === "center" ? x - bw / 2 : x;
+    const bx = clamp(snap(rawX), 8, W - bw - 8);
+    const by = clamp(snap(y), 8, H - bh - 8);
+    ctx.fillStyle = o.bg || "#0B1120";
     ctx.fillRect(bx, by, bw, bh);
-    ctx.strokeStyle = o.border || "#5EEAD4";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = o.border || "#38BDF8";
+    ctx.lineWidth = 1.2;
     ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
     ctx.fillStyle = o.fg || "#F8FAFC";
-    ctx.fillText(text, bx + 6, by + 11);
+    ctx.textAlign = "left";
+    ctx.fillText(label, bx + 7, by + 12.5, bw - 14);
     ctx.restore();
   }
 
-  function drawHudCapsule(ctx, beatIdx, totalBeats, label) {
+  function drawHudCapsule(ctx, beatIdx, totalBeats, label, opts) {
+    // Detect legacy v1 signature: drawHudCapsule(ctx, x, y, text, opts)
+    const isV1 = (typeof beatIdx === "number" && typeof totalBeats === "number" && typeof label === "string" && (arguments.length >= 5 || beatIdx > totalBeats));
+    if (isV1) {
+      const o = opts || {};
+      ctx.save();
+      ctx.font = `700 9px ${MONO_FONT}`;
+      const tw = Math.ceil(ctx.measureText(label).width);
+      const bw = Math.min(W - 16, tw + 14);
+      const bx = clamp(snap(beatIdx), 8, W - bw - 8);
+      const by = clamp(snap(totalBeats), 6, H - 22);
+      ctx.fillStyle = o.bg || "#0B0D12";
+      ctx.fillRect(bx, by, bw, 16);
+      ctx.strokeStyle = o.border || "#4D8BFF";
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 15);
+      ctx.fillStyle = o.fg || "#F2F0E8";
+      ctx.textAlign = "left";
+      ctx.fillText(label, bx + 7, by + 11.5, bw - 14);
+      ctx.restore();
+      return;
+    }
     const txt = `BEAT ${beatIdx + 1}/${totalBeats} · ${label}`;
-    ctx.font = "bold 9px monospace";
+    ctx.save();
+    ctx.font = `700 9px ${MONO_FONT}`;
     const tw = Math.ceil(ctx.measureText(txt).width);
     ctx.fillStyle = "#0B0D12";
     ctx.fillRect(10, 8, tw + 12, 16);
     ctx.strokeStyle = "#4D8BFF";
     ctx.strokeRect(10.5, 8.5, tw + 11, 15);
     ctx.fillStyle = "#F2F0E8";
+    ctx.textAlign = "left";
     ctx.fillText(txt, 16, 19);
+    ctx.restore();
   }
 
   function drawScanlinesAndVignette(ctx, width, height) {
-    ctx.fillStyle = "rgba(0,0,0,0.13)";
-    for (let y = 0; y < height; y += 3) ctx.fillRect(0, y, width, 1);
+    drawVignette(ctx);
   }
 
   function withCamera(ctx, cam, fn) {
     const cx = cam && typeof cam.x === "number" ? cam.x : W / 2;
     const cy = cam && typeof cam.y === "number" ? cam.y : H / 2;
-    const z = cam && typeof cam.zoom === "number" ? cam.zoom : 1;
+    const z = clamp(cam && typeof cam.zoom === "number" ? cam.zoom : 1, 0.5, 2.2);
     ctx.save();
     ctx.translate(W / 2, H / 2);
     ctx.scale(z, z);
@@ -189,20 +238,23 @@
 
   function drawBackdrop(ctx, theme) {
     const th = Object.assign({}, DEFAULT_THEME, theme || {});
-    ctx.fillStyle = th.bg;
+    const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, 20, W * 0.5, H * 0.5, W * 0.72);
+    grad.addColorStop(0, th.bg === DEFAULT_THEME.bg ? "#101929" : th.bg);
+    grad.addColorStop(1, th.bg);
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = th.grid;
-    for (let gx = 12; gx < W; gx += 18) {
-      for (let gy = 12; gy < H; gy += 18) {
-        ctx.fillRect(gx, gy, 1.4, 1.4);
+    for (let gx = 16; gx < W; gx += 20) {
+      for (let gy = 16; gy < H; gy += 20) {
+        ctx.fillRect(gx, gy, 1, 1);
       }
     }
   }
 
   function drawVignette(ctx) {
-    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.38, W / 2, H / 2, W * 0.62);
+    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.65);
     vig.addColorStop(0, "rgba(0,0,0,0)");
-    vig.addColorStop(1, "rgba(0,0,0,0.34)");
+    vig.addColorStop(1, "rgba(0,0,0,0.28)");
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, W, H);
   }
@@ -220,37 +272,7 @@
     ctx.closePath();
   }
 
-  function drawCapsule(ctx, x, y, w, h, opts) {
-    const o = opts || {};
-    ctx.save();
-    ctx.globalAlpha = o.alpha !== undefined ? o.alpha : 1;
-    ctx.fillStyle = o.fill || "#111827";
-    ctx.strokeStyle = o.stroke || "#38BDF8";
-    ctx.lineWidth = o.lineWidth || 1.8;
-    ctx.beginPath();
-    if (typeof ctx.roundRect === "function") {
-      ctx.roundRect(x, y, w, h, o.radius || 10);
-    } else {
-      ctx.rect(x, y, w, h);
-    }
-    ctx.fill();
-    ctx.stroke();
-    if (o.label) {
-      ctx.fillStyle = o.labelColor || "#E2E8F0";
-      ctx.font = "bold 9px monospace";
-      ctx.textAlign = "left";
-      ctx.fillText(String(o.label), x + 9, y + 14, w - 18);
-    }
-    ctx.restore();
-  }
-
-  function drawSocket(ctx, cx, cy, shape, opts) {
-    const o = opts || {};
-    const r = o.radius || 10;
-    ctx.save();
-    ctx.fillStyle = o.fill || "#0B1120";
-    ctx.strokeStyle = o.stroke || "#94A3B8";
-    ctx.lineWidth = 1.4;
+  function drawShapePath(ctx, cx, cy, r, shape) {
     if (shape === "star") {
       drawStarPath(ctx, cx, cy, r, r * 0.46, 5);
     } else if (shape === "circle") {
@@ -258,100 +280,319 @@
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
     } else if (shape === "hex") {
       drawStarPath(ctx, cx, cy, r, r * 0.87, 6);
+    } else if (shape === "diamond") {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + r, cy);
+      ctx.lineTo(cx, cy + r);
+      ctx.lineTo(cx - r, cy);
+      ctx.closePath();
+    } else if (shape === "triangle") {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + r * 0.92, cy + r * 0.8);
+      ctx.lineTo(cx - r * 0.92, cy + r * 0.8);
+      ctx.closePath();
     } else {
       ctx.beginPath();
-      ctx.rect(cx - r, cy - r, r * 2, r * 2);
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(cx - r, cy - r, r * 2, r * 2, Math.max(2, r * 0.25));
+      } else {
+        ctx.rect(cx - r, cy - r, r * 2, r * 2);
+      }
     }
+  }
+
+  function drawCapsule(ctx, x, y, w, h, opts) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return;
+    const o = opts || {};
+    ctx.save();
+    ctx.globalAlpha = o.alpha !== undefined ? o.alpha : 1;
+    ctx.fillStyle = o.fill || "#111827";
+    ctx.strokeStyle = o.stroke || "#38BDF8";
+    ctx.lineWidth = o.lineWidth || 1.6;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x, y, w, h, o.radius || 9);
+    } else {
+      ctx.rect(x, y, w, h);
+    }
+    ctx.fill();
+    ctx.stroke();
+    if (o.label) {
+      ctx.fillStyle = o.labelColor || "#E2E8F0";
+      ctx.font = `700 9.5px ${UI_FONT}`;
+      ctx.textAlign = "left";
+      ctx.fillText(String(o.label), x + 9, y + 14.5, Math.max(20, w - 18));
+    }
+    ctx.restore();
+  }
+
+  function drawSocket(ctx, cx, cy, shape, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const o = opts || {};
+    const s = o.scale && Number.isFinite(o.scale) ? o.scale : 1;
+    const r = (o.radius || 10) * s;
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
+    ctx.fillStyle = o.fill || "#0B1120";
+    ctx.strokeStyle = o.stroke || "#94A3B8";
+    ctx.lineWidth = 1.5;
+    drawShapePath(ctx, cx, cy, r, shape);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
   }
 
   function drawKeyPiece(ctx, cx, cy, shape, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
     const o = opts || {};
     const r = o.radius || 9;
     ctx.save();
     ctx.globalAlpha = o.alpha !== undefined ? o.alpha : 1;
     ctx.fillStyle = o.fill || "#10B981";
     ctx.strokeStyle = o.stroke || "#ECFDF5";
-    ctx.lineWidth = 1.2;
-    if (shape === "star") {
-      drawStarPath(ctx, cx, cy, r, r * 0.46, 5);
-    } else if (shape === "circle") {
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    } else {
-      ctx.beginPath();
-      ctx.rect(cx - r, cy - r, r * 2, r * 2);
-    }
+    ctx.lineWidth = 1.3;
+    drawShapePath(ctx, cx, cy, r, shape);
     ctx.fill();
     ctx.stroke();
+    if (o.label) {
+      ctx.font = `700 8px ${MONO_FONT}`;
+      ctx.fillStyle = o.labelColor || "#E2E8F0";
+      ctx.textAlign = "center";
+      ctx.fillText(String(o.label), cx, cy + r + 10, 76);
+    }
     ctx.restore();
   }
 
   function drawPipe(ctx, x1, y1, x2, y2, opts) {
+    if (![x1, y1, x2, y2].every(Number.isFinite)) return;
     const o = opts || {};
+    const color = o.color || o.stroke || "#38BDF8";
+    const pulse = typeof o.pulse === "number" ? o.pulse : (typeof o.flow === "number" && (o.active === undefined || o.active) ? o.flow : null);
     ctx.save();
-    ctx.strokeStyle = o.color || "#38BDF8";
-    ctx.lineWidth = o.width || 2;
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = o.width || o.lineWidth || 2;
     if (o.dashed) ctx.setLineDash([4, 3]);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (typeof o.pulse === "number") {
-      const p = clamp(o.pulse, 0, 1);
+    if (typeof pulse === "number" && Number.isFinite(pulse)) {
+      const p = clamp(pulse, 0, 1);
       const px = lerp(x1, x2, p);
       const py = lerp(y1, y2, p);
       ctx.fillStyle = o.pulseColor || "#F8FAFC";
       ctx.beginPath();
-      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.arc(px, py, 3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  function drawBrassTag(ctx, x, y, text, alpha) {
+  function drawBadge(ctx, cx, cy, text, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const o = opts || {};
+    const label = String(text || "");
     ctx.save();
-    ctx.globalAlpha = alpha !== undefined ? alpha : 1;
-    ctx.fillStyle = "#0C2A3E";
-    ctx.strokeStyle = "#38BDF8";
-    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = o.alpha !== undefined ? clamp(o.alpha, 0, 1) : 1;
+    ctx.font = `700 9px ${MONO_FONT}`;
+    const tw = Math.ceil(ctx.measureText(label).width);
+    const w = clamp(tw + 20, 56, o.maxWidth || 200);
+    const h = 21;
+    const bx = clamp(cx - w / 2, 6, W - w - 6);
+    const by = clamp(cy - h / 2, 6, H - h - 6);
+    ctx.fillStyle = o.fill || o.bg || "#0F172A";
+    ctx.strokeStyle = o.stroke || o.border || "#38BDF8";
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    if (typeof ctx.roundRect === "function") {
-      ctx.roundRect(x, y, 78, 24, 5);
-    } else {
-      ctx.rect(x, y, 78, 24);
-    }
+    if (typeof ctx.roundRect === "function") ctx.roundRect(bx, by, w, h, 5);
+    else ctx.rect(bx, by, w, h);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#38BDF8";
-    ctx.beginPath();
-    ctx.arc(x + 9, y + 12, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#E0F2FE";
-    ctx.font = "bold 10px monospace";
-    ctx.textAlign = "left";
-    ctx.fillText(String(text || ""), x + 17, y + 15.5, 56);
+    ctx.fillStyle = o.fg || o.color || "#E0F2FE";
+    ctx.textAlign = "center";
+    ctx.fillText(label, bx + w / 2, by + 13.5, w - 12);
     ctx.restore();
   }
 
-  function drawSparks(ctx, cx, cy, progress, color, seed) {
-    if (progress <= 0 || progress >= 1) return;
-    const rng = createRNG(seed || 42);
+  function drawBrassTag(ctx, x, y, text, alphaOrOpts) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const isObj = typeof alphaOrOpts === "object" && alphaOrOpts !== null;
+    const o = isObj ? alphaOrOpts : { alpha: alphaOrOpts };
+    const label = String(text || "");
     ctx.save();
-    for (let i = 0; i < 8; i++) {
-      const ang = rng() * Math.PI * 2;
-      const dist = (8 + rng() * 20) * progress;
-      ctx.strokeStyle = color || "#F43F5E";
-      ctx.globalAlpha = 1 - progress;
-      ctx.lineWidth = 1.6;
+    ctx.globalAlpha = o.alpha !== undefined ? clamp(o.alpha, 0, 1) : 1;
+    ctx.font = `700 9.5px ${MONO_FONT}`;
+    const tw = Math.ceil(ctx.measureText(label).width);
+    const w = clamp(tw + 24, 62, o.maxWidth || 200);
+    const h = 22;
+    const centered = o.align ? o.align === "center" : isObj;
+    const rawX = centered ? x - w / 2 : x;
+    const bx = clamp(rawX, 6, W - w - 6);
+    const by = clamp(y, 6, H - h - 6);
+    ctx.fillStyle = o.fill || o.bg || "#0C2A3E";
+    ctx.strokeStyle = o.stroke || o.border || "#38BDF8";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") ctx.roundRect(bx, by, w, h, 5);
+    else ctx.rect(bx, by, w, h);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = o.dotColor || o.stroke || "#38BDF8";
+    ctx.beginPath();
+    ctx.arc(bx + 8.5, by + h / 2, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = o.fg || "#E0F2FE";
+    ctx.textAlign = "left";
+    ctx.fillText(label, bx + 15, by + 14.5, w - 21);
+    ctx.restore();
+  }
+
+  function drawSparks(ctx, cx, cy, progress, colorOrOpts, seed) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || progress <= 0 || progress >= 1) return;
+    const isObj = typeof colorOrOpts === "object" && colorOrOpts !== null;
+    const color = (isObj ? colorOrOpts.color : colorOrOpts) || "#F59E0B";
+    const count = (isObj && colorOrOpts.count) || 8;
+    const maxDist = (isObj && colorOrOpts.radius) || 22;
+    const rng = (isObj && typeof colorOrOpts.rng === "function") ? colorOrOpts.rng : createRNG(seed || 42);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = clamp(1 - progress, 0, 1);
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.45;
+      const dist = (6 + rng() * (maxDist - 6)) * progress;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * dist * 0.55, cy + Math.sin(ang) * dist * 0.55);
+      ctx.moveTo(cx + Math.cos(ang) * dist * 0.48, cy + Math.sin(ang) * dist * 0.48);
       ctx.lineTo(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  function drawCurvedArrow(ctx, x1, y1, x2, y2, opts) {
+    if (![x1, y1, x2, y2].every(Number.isFinite)) return;
+    const o = opts || {};
+    const curve = typeof o.curve === "number" ? o.curve : -24;
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2 + curve;
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.strokeStyle = o.color || o.stroke || "#38BDF8";
+    ctx.lineWidth = o.width || 1.8;
+    if (o.dashed) ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(mx, my, x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const ang = Math.atan2(y2 - my, x2 - mx);
+    const hl = 5.5;
+    ctx.fillStyle = o.color || o.stroke || "#38BDF8";
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.5), y2 - hl * Math.sin(ang - 0.5));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.5), y2 - hl * Math.sin(ang + 0.5));
+    ctx.closePath();
+    ctx.fill();
+    if (typeof o.pulse === "number") {
+      const u = clamp(o.pulse, 0, 1), iv = 1 - u;
+      const px = iv * iv * x1 + 2 * iv * u * mx + u * u * x2;
+      const py = iv * iv * y1 + 2 * iv * u * my + u * u * y2;
+      ctx.fillStyle = o.pulseColor || "#F8FAFC";
+      ctx.beginPath();
+      ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawCoin(ctx, cx, cy, r, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const o = opts || {};
+    const rad = r || 10;
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.fillStyle = o.fill || "#F59E0B";
+    ctx.strokeStyle = o.stroke || "#FDE68A";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (o.label) {
+      ctx.fillStyle = o.fg || "#451A03";
+      ctx.font = `700 ${Math.max(7, Math.round(rad * 0.72))}px ${MONO_FONT}`;
+      ctx.textAlign = "center";
+      ctx.fillText(String(o.label), cx, cy + rad * 0.25, rad * 1.8);
+    }
+    ctx.restore();
+  }
+
+  function drawPadlock(ctx, cx, cy, locked, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const o = opts || {};
+    const s = o.scale || 1;
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.translate(cx, cy);
+    ctx.scale(s, s);
+    ctx.strokeStyle = locked ? (o.ok || "#10B981") : (o.warn || "#F43F5E");
+    ctx.lineWidth = 2.4;
+    const lift = locked ? 0 : -5;
+    ctx.beginPath();
+    ctx.arc(0, -6 + lift, 7, Math.PI, 0);
+    if (!locked) {
+      ctx.moveTo(-7, -6 + lift);
+      ctx.lineTo(-7, -1);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#0F172A";
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") ctx.roundRect(-10, -2, 20, 16, 3);
+    else ctx.rect(-10, -2, 20, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    ctx.arc(0, 6, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawDial(ctx, cx, cy, r, angleRad, opts) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const o = opts || {};
+    const rad = r || 22;
+    ctx.save();
+    if (o.alpha !== undefined) ctx.globalAlpha = clamp(o.alpha, 0, 1);
+    ctx.fillStyle = o.fill || "#0F172A";
+    ctx.strokeStyle = o.stroke || "#38BDF8";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (rad - 4), cy + Math.sin(a) * (rad - 4));
+      ctx.lineTo(cx + Math.cos(a) * (rad - 1), cy + Math.sin(a) * (rad - 1));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = o.needle || "#F59E0B";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angleRad || 0) * (rad - 5), cy + Math.sin(angleRad || 0) * (rad - 5));
+    ctx.stroke();
+    ctx.fillStyle = o.needle || "#F59E0B";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -365,48 +606,45 @@
     const b = list[idx];
     const start = Number(b.start || 0);
     const end = Number(b.end || (start + 4));
-    const mid = (start + end) * 0.5;
+    const mid = lerp(start, end, 0.42);
     const isPhaseTwo = t >= mid;
 
     ctx.save();
-    ctx.font = "bold 9.5px monospace";
+    ctx.font = `700 9.5px ${UI_FONT}`;
     const badgeTxt = `BEAT ${idx + 1}/${list.length} · ${String(b.label || "").toUpperCase()}`;
-    const bw = Math.min(270, ctx.measureText(badgeTxt).width + 18);
+    const bw = Math.min(308, ctx.measureText(badgeTxt).width + 18);
     ctx.fillStyle = th.hudBg;
     ctx.strokeStyle = th.accent;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    if (typeof ctx.roundRect === "function") {
-      ctx.roundRect(10, 9, bw, 20, 4);
-    } else {
-      ctx.rect(10, 9, bw, 20);
-    }
+    if (typeof ctx.roundRect === "function") ctx.roundRect(10, 8, bw, 20, 4);
+    else ctx.rect(10, 8, bw, 20);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = th.text;
     ctx.textAlign = "left";
-    ctx.fillText(badgeTxt, 19, 22, bw - 18);
+    ctx.fillText(badgeTxt, 19, 21, bw - 18);
 
-    // Phase-2 revealed term badge (top-right, non-overlapping with top-left beat badge)
+    // Phase-2 revealed term badge (top-right, non-overlapping with beat badge)
     if (b.term && (isPhaseTwo || (!b.but && !b.so))) {
+      ctx.font = `700 9px ${MONO_FONT}`;
       const termTxt = String(b.term).trim();
-      const maxTw = Math.max(80, W - 26 - bw);
-      const tw = Math.min(maxTw, ctx.measureText(termTxt).width + 16);
-      const tx = W - tw - 10;
-      ctx.fillStyle = th.hudBg;
-      ctx.strokeStyle = th.ok;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(tx, 9, tw, 20, 4);
-      } else {
-        ctx.rect(tx, 9, tw, 20);
+      const maxTw = W - 28 - bw;
+      if (maxTw >= 64) {
+        const tw = Math.min(maxTw, ctx.measureText(termTxt).width + 16);
+        const tx = W - tw - 10;
+        ctx.fillStyle = th.hudBg;
+        ctx.strokeStyle = th.ok;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") ctx.roundRect(tx, 8, tw, 20, 4);
+        else ctx.rect(tx, 8, tw, 20);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = th.ok;
+        ctx.textAlign = "center";
+        ctx.fillText(termTxt, tx + tw / 2, 21, tw - 12);
       }
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = th.ok;
-      ctx.textAlign = "right";
-      ctx.fillText(termTxt, W - 18, 22, tw - 16);
     }
 
     // Two-phase BUT -> SO caption pocket (or single caption fallback)
@@ -425,27 +663,23 @@
     }
 
     if (pocketText) {
-      ctx.font = "bold 9.5px monospace";
-      const cw = Math.min(W - 20, ctx.measureText(pocketText).width + 20);
+      ctx.font = `600 10px ${UI_FONT}`;
+      const cw = Math.min(W - 20, ctx.measureText(pocketText).width + 24);
       const cx = Math.round((W - cw) / 2);
       const cy = H - 30;
       ctx.fillStyle = th.hudBg;
       ctx.strokeStyle = pocketColor;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(cx, cy, cw, 21, 4);
-      } else {
-        ctx.rect(cx, cy, cw, 21);
-      }
+      if (typeof ctx.roundRect === "function") ctx.roundRect(cx, cy, cw, 22, 5);
+      else ctx.rect(cx, cy, cw, 22);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = th.text;
       ctx.textAlign = "center";
-      ctx.fillText(pocketText, W / 2, cy + 13.5, W - 32);
+      ctx.fillText(pocketText, W / 2, cy + 14.5, W - 36);
     }
 
-    // Timeline hairline
     const totalEnd = Number((list[list.length - 1] && list[list.length - 1].end) || 12) || 12;
     ctx.fillStyle = "rgba(255,255,255,0.10)";
     ctx.fillRect(0, H - 3, W, 3);
@@ -466,8 +700,8 @@
     frame.className = "cinema-frame";
 
     const canvas = document.createElement("canvas");
-    canvas.width = W;
-    canvas.height = H;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
     canvas.className = "cinema-canvas";
     frame.appendChild(canvas);
 
@@ -655,7 +889,9 @@
     function drawFrame() {
       if (destroyed) return;
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       renderFn(ctx, {
         t: elapsed,
         duration,
@@ -668,6 +904,7 @@
         clamp,
         lerp,
         smoothstep,
+        easeSpring,
         springMove,
         springTrack,
         springProgress,
@@ -690,8 +927,13 @@
         drawSocket,
         drawKeyPiece,
         drawPipe,
+        drawBadge,
         drawBrassTag,
         drawSparks,
+        drawCurvedArrow,
+        drawCoin,
+        drawPadlock,
+        drawDial,
         drawSafeHud,
       });
       ctx.restore();
@@ -744,12 +986,13 @@
   }
 
   const api = {
-    W, H, WIDTH, HEIGHT, BAYER_4X4, SPRING, PRESETS, DEFAULT_THEME,
-    clamp, snap, lerp, smoothstep, springProgress, springMove, springTrack,
+    W, H, DPR, WIDTH, HEIGHT, BAYER_4X4, SPRING, PRESETS, DEFAULT_THEME,
+    clamp, snap, lerp, smoothstep, easeSpring, springProgress, springMove, springTrack,
     easeOutCubic, easeInQuad, stagger, breathe, boilStep, boilOffset, createRNG,
     ditherRect, drawCallout, drawHudCapsule, drawScanlinesAndVignette,
     withCamera, drawBackdrop, drawVignette, drawStarPath, drawCapsule, drawSocket,
-    drawKeyPiece, drawPipe, drawBrassTag, drawSparks, drawSafeHud,
+    drawKeyPiece, drawPipe, drawBadge, drawBrassTag, drawSparks,
+    drawCurvedArrow, drawCoin, drawPadlock, drawDial, drawSafeHud,
     createCinemaStage, mount,
   };
 

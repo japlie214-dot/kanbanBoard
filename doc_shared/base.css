@@ -252,8 +252,6 @@
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 .chapter-strip {
   display: grid;
