@@ -287,6 +287,22 @@
   font-family: var(--doc-mono);
   font-size: 11px;
 }
+.vol-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.vol-box input[type="range"] {
+  width: 72px;
+  accent-color: var(--doc-accent);
+  cursor: pointer;
+}
+.vol-pct {
+  min-width: 34px;
+  text-align: right;
+  color: var(--doc-muted);
+}
 .scrub-box { flex: 1; min-width: 180px; display: inline-flex; align-items: center; gap: 8px; }
 .scrub-box input[type="range"] { flex: 1; accent-color: var(--doc-accent); }
 

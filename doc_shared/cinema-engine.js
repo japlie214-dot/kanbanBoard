@@ -918,6 +918,24 @@
     narrateBtn.title = "Toggle spoken narration (muted by default; Pocket TTS or Web Speech fallback)";
     bar.appendChild(narrateBtn);
 
+    const volBox = document.createElement("label");
+    volBox.className = "vol-box";
+    volBox.title = "Adjust narration volume (0% to 100%)";
+    const volLbl = document.createElement("span");
+    volLbl.textContent = "Vol";
+    const volSlider = document.createElement("input");
+    volSlider.type = "range";
+    volSlider.min = "0";
+    volSlider.max = "100";
+    volSlider.step = "1";
+    volSlider.setAttribute("aria-label", "Narration volume (0-100%)");
+    const volOut = document.createElement("span");
+    volOut.className = "vol-pct";
+    volBox.appendChild(volLbl);
+    volBox.appendChild(volSlider);
+    volBox.appendChild(volOut);
+    bar.appendChild(volBox);
+
     const scrubBox = document.createElement("label");
     scrubBox.className = "scrub-box";
     const scrubLbl = document.createElement("span");
@@ -949,6 +967,32 @@
     let manifestLoaded = false;
     let currentAudio = null;
     let lastSpokenBeat = -1;
+    const VOL_STORAGE_KEY = "kb_show_volume";
+    let volumePct = 100;
+    try {
+      const savedVol = global.localStorage && global.localStorage.getItem(VOL_STORAGE_KEY);
+      if (savedVol !== null && savedVol !== "") {
+        const parsed = Number(savedVol);
+        if (Number.isFinite(parsed)) volumePct = Math.round(clamp(parsed, 0, 100));
+      }
+    } catch (_) {}
+
+    function applyVolume(pct) {
+      const n = Number(pct);
+      volumePct = Number.isFinite(n) ? Math.round(clamp(n, 0, 100)) : volumePct;
+      volSlider.value = String(volumePct);
+      volOut.textContent = `${volumePct}%`;
+      if (currentAudio) {
+        try { currentAudio.volume = volumePct / 100; } catch (_) {}
+      }
+      try {
+        if (global.localStorage) global.localStorage.setItem(VOL_STORAGE_KEY, String(volumePct));
+      } catch (_) {}
+      return volumePct;
+    }
+    applyVolume(volumePct);
+    volSlider.addEventListener("input", () => applyVolume(volSlider.value));
+    volSlider.addEventListener("change", () => applyVolume(volSlider.value));
     let elapsed = 0;
     let liveTime = 0;
     let lastNow = performance.now();
@@ -1010,6 +1054,7 @@
         const src = `/api/doc/audio?project=${encodeURIComponent(meta.project)}&slug=${encodeURIComponent(meta.slug)}&file=${encodeURIComponent(mBeat.file)}`;
         speechBusy = true;
         currentAudio = new Audio(src);
+        currentAudio.volume = volumePct / 100;
         currentAudio.onended = finishSpeech;
         currentAudio.onerror = finishSpeech;
         const maxMs = clamp(Math.round(((Number(mBeat.duration_s) || 10) + 4) * 1000), 5000, 20000);
@@ -1024,6 +1069,7 @@
           speechBusy = true;
           const utt = new global.SpeechSynthesisUtterance(text);
           utt.rate = 1.04;
+          utt.volume = volumePct / 100;
           utt.onend = finishSpeech;
           utt.onerror = finishSpeech;
           const words = text.split(/\s+/).filter(Boolean).length;
@@ -1202,6 +1248,8 @@
       pause() { playing = false; playBtn.textContent = "Play"; stopSpeech(); },
       isSpeechBusy() { return speechBusy; },
       isNarrating() { return narrating; },
+      setVolume(pct) { return applyVolume(pct); },
+      getVolume() { return volumePct; },
     };
   }
 

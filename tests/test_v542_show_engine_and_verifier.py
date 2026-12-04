@@ -329,11 +329,31 @@ const stage = E.mount(container, {
   },
 });
 
-const narrateBtn = container.children[0].children[2].children[2];
+const barChildren = container.children[0].children[2].children;
+const narrateBtn = barChildren[2];
+const volBox = barChildren[3];
+const volSlider = volBox.children[1];
+const volOut = volBox.children[2];
+const defaultVol = stage.getVolume();
+const defaultVolLabel = volOut.textContent;
 narrateBtn.click();
 await new Promise((r) => setTimeout(r, 20));
 
 const busyOnStart = stage.isSpeechBusy() && stage.isNarrating();
+const initialAudioVol = createdAudios[0].volume;
+
+// Slider input sets 0-100% and updates active Audio volume immediately
+volSlider.value = "35";
+volSlider._ev.input();
+const afterSlideVol = stage.getVolume();
+const afterSlideLabel = volOut.textContent;
+const liveAudioVol = createdAudios[0].volume;
+
+// Clamping & NaN Pluto boundary checks
+const clampedHigh = stage.setVolume(180);
+const clampedLow = stage.setVolume(-25);
+const ignoredNaN = stage.setVolume("not-a-number");
+stage.setVolume(60);
 
 // Pluto edge case: vsync timestamp slightly earlier than performance.now() must clamp dt >= 0 (never negative elapsed!)
 rafCb(fakeNow - 15);
@@ -354,8 +374,21 @@ for (let i = 0; i < 5; i++) {
   rafCb(fakeNow);
 }
 const releasedFrame = frames[frames.length - 1];
+const nextBeatAudioVol = createdAudios[1] ? createdAudios[1].volume : null;
 
 console.log(JSON.stringify({
+  defaultVol,
+  defaultVolLabel,
+  initialAudioVol,
+  afterSlideVol,
+  afterSlideLabel,
+  liveAudioVol,
+  clampedHigh,
+  clampedLow,
+  ignoredNaN,
+  nextBeatAudioVol,
+  sliderMin: volSlider.min,
+  sliderMax: volSlider.max,
   busyOnStart,
   firstTickT,
   audioCount: createdAudios.length,
@@ -371,6 +404,18 @@ stage.destroy();
             capture_output=True, text=True, check=True, timeout=15,
         )
         out = json.loads(res.stdout.strip())
+        self.assertEqual(out["defaultVol"], 100)
+        self.assertEqual(out["defaultVolLabel"], "100%")
+        self.assertEqual(out["initialAudioVol"], 1.0)
+        self.assertEqual(out["sliderMin"], "0")
+        self.assertEqual(out["sliderMax"], "100")
+        self.assertEqual(out["afterSlideVol"], 35)
+        self.assertEqual(out["afterSlideLabel"], "35%")
+        self.assertAlmostEqual(out["liveAudioVol"], 0.35, places=3)
+        self.assertEqual(out["clampedHigh"], 100)
+        self.assertEqual(out["clampedLow"], 0)
+        self.assertEqual(out["ignoredNaN"], 0)
+        self.assertAlmostEqual(out["nextBeatAudioVol"], 0.6, places=3)
         self.assertTrue(out["hasMechanical"])
         self.assertGreaterEqual(out["firstTickT"], 0.0, f"RAF vsync earlier than lastNow caused negative elapsed: {out}")
         self.assertTrue(out["busyOnStart"])
