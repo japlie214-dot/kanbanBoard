@@ -65,8 +65,11 @@ class TestV542ShowOverhaul(unittest.TestCase):
         self.assertNotIn("Date.now()", ce)
 
         guide = (ROOT / "doc_prompts" / "SHOW-GUIDE.md").read_text(encoding="utf-8")
-        for tok in ("boilOffset", "scalar", "easeSpring", "full HTML5 Canvas 2D", "physical_analogy", "zoom_target", "BUT", "SO"):
+        for tok in ("boilOffset", "scalar", "easeSpring", "full HTML5 Canvas 2D", "withCamera", "narration"):
             self.assertIn(tok, guide)
+        # Ensure we do not force fixed beat counts or artificial props onto kb-doc
+        self.assertNotIn("beats (4 beats", guide)
+        self.assertNotIn("Meshing Gears", guide)
 
         # Verify actual JS execution semantics of fixed CinemaEngine APIs via Node
         node = shutil.which("node")
@@ -376,6 +379,50 @@ stage.destroy();
         self.assertGreater(out["heldLiveT"], 3.5, "liveT ambient physics should keep flowing during speech hold")
         self.assertGreater(out["releasedT"], 3.0, f"Video should advance past beat 0 once audio.onended fires: {out}")
         self.assertGreaterEqual(out["audioCount"], 2, "Beat 1 audio should trigger immediately after beat 0 ends")
+
+    def test_05_verifier_catches_camera_zero_origin_displacement_and_prompts_stage_contract(self):
+        displaced_show = r'''export function mountShow(container, engine, meta) {
+  const beats = [
+    { label: "One", start: 0, end: 2, caption: "Zero cam breaks framing", narration: "Zero cam shifts props off bottom." },
+    { label: "Two", start: 2, end: 4, caption: "Still shifted off bottom", narration: "Props remain below y=270." },
+  ];
+  return engine.mount(container, {
+    duration: 4,
+    beats,
+    meta,
+    render(ctx, { t }) {
+      ctx.fillStyle = "#111";
+      ctx.fillRect(0, 0, 480, 270);
+      engine.withCamera(ctx, { x: 0, y: 0, zoom: 1 }, () => {
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = "#f59e0b";
+          ctx.fillRect(80 + i * 70 + t * 5, 170, 40, 40);
+          ctx.arc(100 + i * 70, 185, 12, 0, Math.PI * 2);
+          ctx.textAlign = "center";
+          ctx.fillText("Prop", 100 + i * 70, 220);
+        }
+      });
+    },
+  });
+}
+'''
+        res_bad = kb_doc_show_verify.verify_show_js(displaced_show, strict=True)
+        self.assertFalse(res_bad["ok"], f"Expected strict fail on {{x:0,y:0}} camera displacement: {res_bad}")
+        self.assertTrue(any("240" in w and "135" in w for w in res_bad["warnings"]), res_bad)
+
+        res_ok = kb_doc_show_verify.verify_show_js(displaced_show.replace("x: 0, y: 0", "x: 240, y: 135"), strict=True)
+        self.assertTrue(res_ok["ok"], f"Expected neutral {{x:240,y:135}} camera to pass: {res_ok}")
+
+        (self.board / "demo" / "core").mkdir(parents=True, exist_ok=True)
+        (self.board / "demo" / "project.md").write_text("# Demo\n", encoding="utf-8")
+        kb_doc_store.upsert_section(
+            self.board, "demo", "core", title="Core", tell_html="<p>Core spec.</p>", version="V1.0.0"
+        )
+        d_prompt = kb_doc_runner.build_show_director_prompt(self.board, "demo", "core")
+        self.assertIn("Stage 1 of 2", d_prompt)
+        a_prompt = kb_doc_runner.build_show_animator_prompt(self.board, "demo", "core", {"real_world_scenario": "Bakery"})
+        self.assertIn("Stage 2 of 2", a_prompt)
+        self.assertIn("{ x: 240, y: 135, zoom: 1 }", a_prompt)
 
 
 if __name__ == "__main__":

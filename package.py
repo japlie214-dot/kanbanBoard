@@ -94,6 +94,7 @@ CORE_FILES = [
     "tests/test_v540_constraint_chain_and_tts.py",
     "tests/test_v541_preempted_constraints.py",
     "tests/test_v542_show_engine_and_verifier.py",
+    "tests/test_v545_tell_architecture.py",
 ]
 
 def collect_all_files():

@@ -774,20 +774,23 @@
     const isPhaseTwo = t >= mid;
 
     ctx.save();
-    ctx.font = `700 9.5px ${UI_FONT}`;
-    const badgeTxt = `BEAT ${idx + 1}/${list.length} · ${String(b.label || "").toUpperCase()}`;
-    const bw = Math.min(308, ctx.measureText(badgeTxt).width + 18);
-    ctx.fillStyle = th.hudBg;
-    ctx.strokeStyle = th.accent;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    if (typeof ctx.roundRect === "function") ctx.roundRect(10, 8, bw, 20, 4);
-    else ctx.rect(10, 8, bw, 20);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = th.text;
-    ctx.textAlign = "left";
-    ctx.fillText(badgeTxt, 19, 21, bw - 18);
+    const badgeTxt = String(b.label || "").trim();
+    let bw = 0;
+    if (badgeTxt) {
+      ctx.font = `700 9.5px ${UI_FONT}`;
+      bw = Math.min(308, ctx.measureText(badgeTxt).width + 18);
+      ctx.fillStyle = th.hudBg;
+      ctx.strokeStyle = th.accent;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") ctx.roundRect(10, 8, bw, 20, 4);
+      else ctx.rect(10, 8, bw, 20);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = th.text;
+      ctx.textAlign = "left";
+      ctx.fillText(badgeTxt, 19, 21, bw - 18);
+    }
 
     // Phase-2 revealed term badge (top-right, non-overlapping with beat badge)
     if (b.term && (isPhaseTwo || (!b.but && !b.so))) {

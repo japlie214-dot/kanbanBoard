@@ -429,7 +429,7 @@ def _append_identity_context(board: Path, project: str, prompt: str) -> str:
     block = kb_identity.build_kb_doc_identity_block(board, project)
     return f"{prompt}\n\n{block}" if block else prompt
 
-def _read_ticket_excerpt(board: Path, ref: str, max_chars: int = 900) -> str:
+def _read_ticket_excerpt(board: Path, ref: str, max_chars: int = 2400) -> str:
     parts = [x for x in (ref or "").strip("/").split("/") if x]
     if len(parts) != 3:
         return ""
@@ -450,35 +450,36 @@ def _read_ticket_excerpt(board: Path, ref: str, max_chars: int = 900) -> str:
     return ""
 
 
-def _read_epic_summaries(board: Path, project: str, epics: set[str]) -> dict[str, str]:
+def _read_epic_summaries(board: Path, project: str, epics: set[str], max_chars: int = 1500) -> dict[str, str]:
     out: dict[str, str] = {}
     for ep in sorted(epics):
         ep_md = board / project / ep / "epic.md"
         if ep_md.is_file():
             try:
-                out[ep] = ep_md.read_text(encoding="utf-8", errors="replace")[:500]
+                out[ep] = ep_md.read_text(encoding="utf-8", errors="replace")[:max_chars]
             except OSError:
                 pass
     return out
 
 
-def build_tell_prompt(
-    board: Path,
-    project: str,
-    version: str,
-    shipped_tickets: list[str],
-) -> str:
-    """Build a self-contained read-only context bundle for kb-doc TELL mode."""
+def _collect_tell_bundle(board: Path, project: str, version: str, shipped_tickets: list[str]) -> dict[str, Any]:
+    """Build shared TELL evidence bundle: shipped tickets, all-done index, existing tell_html, constraints, and repo source files."""
     manifest = kb_doc_store.load_manifest(board, project)
     open_fb = kb_doc_store.list_feedback(board, project, status="open", target="tell")
-    done_tickets = {t["ref"]: t for t in kb_version.scan_project_done_tickets(board, project)}
+    done_list = kb_version.scan_project_done_tickets(board, project)
+    done_tickets = {t["ref"]: t for t in done_list}
     touched_epics: set[str] = set()
-    ticket_summaries = []
+    ticket_summaries: list[dict[str, Any]] = []
+    ref_files: list[str] = []
+
     for ref in shipped_tickets:
         if ref not in done_tickets:
             continue
         t = done_tickets[ref]
         touched_epics.add(t["epic"])
+        for fp in (t.get("files") or []):
+            if fp not in ref_files:
+                ref_files.append(fp)
         entry: dict[str, Any] = {
             "ref": ref,
             "epic": t["epic"],
@@ -490,15 +491,195 @@ def build_tell_prompt(
         if excerpt:
             entry["details"] = excerpt
         ticket_summaries.append(entry)
-    bundle: dict[str, Any] = {
+
+    # Also gather file paths across all done tickets so refreshes / holistic splits can inspect full repo files
+    all_done_index: list[dict[str, Any]] = []
+    for t in done_list:
+        touched_epics.add(t["epic"])
+        for fp in (t.get("files") or []):
+            if fp not in ref_files:
+                ref_files.append(fp)
+        all_done_index.append({
+            "ref": t["ref"],
+            "epic": t["epic"],
+            "title": t["title"],
+            "files": t.get("files") or [],
+        })
+
+    existing_sections: dict[str, dict[str, Any]] = {}
+    for entry in (manifest.get("sections") or []):
+        slug = entry.get("slug")
+        if not slug:
+            continue
+        try:
+            sec = kb_doc_store.read_section(board, project, slug)
+            existing_sections[slug] = {
+                "slug": slug,
+                "parent_section": entry.get("parent_section") or sec["meta"].get("parent_section"),
+                "title": entry.get("title") or sec["meta"].get("title"),
+                "summary": entry.get("summary") or sec["meta"].get("summary"),
+                "source_tickets": sec["meta"].get("source_tickets") or entry.get("source_tickets") or [],
+                "tell_html": (sec.get("tell_html") or "")[:6000],
+            }
+        except Exception:
+            continue
+
+    evidence_refs = list(dict.fromkeys(list(shipped_tickets) + [t["ref"] for t in done_list]))
+    repo_context = kb_doc_constraints.collect_repo_source_context(board, project, ref_files)
+
+    return {
         "mode": "TELL",
         "project": project,
         "version": version,
         "epic_docs": _read_epic_summaries(board, project, touched_epics),
         "shipped_tickets": ticket_summaries,
+        "all_done_tickets": all_done_index,
         "current_manifest": manifest,
+        "existing_sections": existing_sections,
         "open_boss_feedback": open_fb,
-        "constraint_evidence": kb_doc_constraints.build_constraint_evidence(board, project, shipped_tickets),
+        "constraint_evidence": kb_doc_constraints.build_constraint_evidence(board, project, evidence_refs),
+        "repo_context": repo_context,
+    }
+
+
+def build_tell_architect_prompt(
+    board: Path,
+    project: str,
+    version: str,
+    shipped_tickets: list[str],
+    *,
+    bundle: Optional[dict[str, Any]] = None,
+) -> str:
+    """Stage 1 of 2 (Information Architect): design cohesive subsystem sections and file assignments."""
+    data = bundle or _collect_tell_bundle(board, project, version, shipped_tickets)
+    repo_ctx = data.get("repo_context") or {}
+    file_previews = [
+        {
+            "path": f["path"],
+            "bytes": f["bytes"],
+            "preview": f["content"][:1400],
+        }
+        for f in (repo_ctx.get("source_files") or [])
+    ]
+    existing_overviews = {
+        slug: {k: v for k, v in info.items() if k != "tell_html"} | {"tell_preview": (info.get("tell_html") or "")[:800]}
+        for slug, info in (data.get("existing_sections") or {}).items()
+    }
+    arch_bundle = {
+        "mode": "TELL_ARCHITECT",
+        "project": data["project"],
+        "version": data["version"],
+        "epic_docs": data["epic_docs"],
+        "shipped_tickets": data["shipped_tickets"],
+        "all_done_tickets": data["all_done_tickets"],
+        "current_manifest": data["current_manifest"],
+        "existing_sections": existing_overviews,
+        "open_boss_feedback": data["open_boss_feedback"],
+        "constraint_evidence": data["constraint_evidence"],
+        "repo_root": repo_ctx.get("repo_root"),
+        "file_index": repo_ctx.get("file_index") or [],
+        "source_previews": file_previews,
+    }
+    guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "tell")
+    header = f"{guide}\n\n---\n\n" if guide else ""
+    return _append_identity_context(
+        board,
+        project,
+        header
+        + "You are the Information Architect for kb-doc TELL (Stage 1 of 2 — Section Taxonomy & File Assignment ONLY, NO tell_html yet).\n"
+        "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
+        "Review `source_previews`, `file_index`, `all_done_tickets`, `current_manifest`, and `open_boss_feedback` to organize documentation by durable technical subsystems and reader workflows rather than 1:1 epic/ticket buckets.\n"
+        "- Split any existing section that mixes distinct runtime responsibilities (e.g., build assembly vs verification/determinism testing), and include the retired/split old slug in `delete_sections`.\n"
+        "- Assign exact source file paths from `file_index` to each planned section's `assigned_files` (up to 6 focused sections).\n"
+        "Return STRICT JSON ONLY:\n"
+        '{"architecture_rationale": "...", '
+        '"delete_sections": ["old-or-split-slug"], '
+        '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}], '
+        '"overrides_css": null, '
+        '"sections": [{"slug": "kebab-case", "parent_section": "Subsystem", "title": "...", "summary": "1-sentence contract summary", '
+        '"order": 0, "source_tickets": ["proj/epic/T001"], "assigned_files": ["file.js"], '
+        '"scope_notes": "Exact invariants, functions, DOM IDs, configs, and failure modes this page must document"}]}\n\n'
+        f"CONTEXT_BUNDLE:\n{json.dumps(arch_bundle, indent=2, ensure_ascii=False)}\n",
+    )
+
+
+def build_tell_section_prompt(
+    board: Path,
+    project: str,
+    version: str,
+    section_plan: dict[str, Any],
+    sibling_sections: list[dict[str, Any]],
+    *,
+    bundle: Optional[dict[str, Any]] = None,
+) -> str:
+    """Stage 2 of 2 (Deep Author): write full code-grounded tell_html for one planned subsystem section."""
+    data = bundle or _collect_tell_bundle(board, project, version, section_plan.get("source_tickets") or [])
+    slug = str(section_plan.get("slug") or "").strip().lower()
+    assigned_files = [str(f) for f in (section_plan.get("assigned_files") or []) if str(f).strip()]
+    source_files = kb_doc_constraints.extract_source_files_for_paths(
+        board, project, assigned_files, data.get("repo_context")
+    )
+    existing = (data.get("existing_sections") or {}).get(slug) or {}
+
+    sec_bundle = {
+        "mode": "TELL_SECTION",
+        "project": project,
+        "version": version,
+        "section_plan": section_plan,
+        "sibling_sections": [
+            {"slug": s.get("slug"), "title": s.get("title"), "summary": s.get("summary")}
+            for s in sibling_sections if s.get("slug") != slug
+        ],
+        "existing_tell_html": existing.get("tell_html") or "",
+        "assigned_source_files": source_files,
+        "tickets": [
+            t for t in (data.get("shipped_tickets") or [])
+            if not section_plan.get("source_tickets") or t.get("ref") in section_plan.get("source_tickets", [])
+        ] or data.get("shipped_tickets") or [],
+        "open_boss_feedback": data.get("open_boss_feedback") or [],
+        "constraint_evidence": data.get("constraint_evidence") or {},
+    }
+    guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "tell")
+    header = f"{guide}\n\n---\n\n" if guide else ""
+    return _append_identity_context(
+        board,
+        project,
+        header
+        + "You are the Deep Technical Author for kb-doc TELL (Stage 2 of 2 — Single Subsystem Page).\n"
+        "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools.\n"
+        "Author complete, self-contained engineering documentation for `section_plan` grounded strictly in `assigned_source_files` and `constraint_evidence`:\n"
+        "- Document real function/constant names, exact DOM IDs/CSS classes, formula/threshold numbers, splice markers, CLI flags, exit behavior, and failure bounds verified in `assigned_source_files`.\n"
+        "- Focus strictly on this subsystem's scope (`sibling_sections` cover other subsystems).\n"
+        "Return STRICT JSON ONLY:\n"
+        '{"slug": "...", "parent_section": "...", "title": "...", "summary": "...", '
+        '"order": 0, "source_tickets": ["proj/epic/T001"], "stack_diagram": null, "tell_html": "<article>...</article>"}\n\n'
+        f"SECTION_CONTEXT:\n{json.dumps(sec_bundle, indent=2, ensure_ascii=False)}\n",
+    )
+
+
+def build_tell_prompt(
+    board: Path,
+    project: str,
+    version: str,
+    shipped_tickets: list[str],
+) -> str:
+    """Build a self-contained read-only context bundle for kb-doc TELL mode (single-stage compatibility)."""
+    data = _collect_tell_bundle(board, project, version, shipped_tickets)
+    repo_ctx = data.get("repo_context") or {}
+    bundle: dict[str, Any] = {
+        "mode": "TELL",
+        "project": project,
+        "version": version,
+        "epic_docs": data["epic_docs"],
+        "shipped_tickets": data["shipped_tickets"],
+        "all_done_tickets": data["all_done_tickets"],
+        "current_manifest": data["current_manifest"],
+        "existing_sections": data["existing_sections"],
+        "open_boss_feedback": data["open_boss_feedback"],
+        "constraint_evidence": data["constraint_evidence"],
+        "repo_root": repo_ctx.get("repo_root"),
+        "file_index": repo_ctx.get("file_index") or [],
+        "source_files": repo_ctx.get("source_files") or [],
     }
     guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "tell")
     header = f"{guide}\n\n---\n\n" if guide else ""
@@ -508,22 +689,19 @@ def build_tell_prompt(
         header
         + "You are kb-doc running in TELL mode for a containerized living documentation site.\n"
         "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
-        "Account for every shipped ticket and open Boss feedback item by updating ONLY affected subsections.\n"
+        "Organize by durable technical subsystems (split sections that mix separate runtimes), document exact contracts verified in `source_files`, and address open Boss feedback.\n"
         "Return STRICT JSON ONLY with schema:\n"
         '{"upsert_sections": [{"slug": "kebab-case", "parent_section": "Subsystem", "title": "...", "summary": "...", '
         '"order": 0, "source_tickets": ["proj/epic/T001"], "stack_diagram": null, "tell_html": "<article>...</article>"}], '
         '"delete_sections": ["old-slug"], '
         '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}], '
         '"overrides_css": null}\n'
-        "Rules: tell_html is a pure HTML fragment (no <script> tags, no inline event handlers, no inline style= attributes). "
-        "Be deeply technical for engineers, vary layout per section, and never repeat identical templates.\n\n"
-        f"CONTEXT_BUNDLE:\n{json.dumps(bundle, indent=2, ensure_ascii=False)}\n"
+        f"\nCONTEXT_BUNDLE:\n{json.dumps(bundle, indent=2, ensure_ascii=False)}\n"
         ,
     )
 
 
-def build_show_prompt(board: Path, project: str, slug: str) -> str:
-    """Build a read-only context bundle for on-demand Boss SHOW generation (480x270 2D retro Canvas)."""
+def _build_show_bundle(board: Path, project: str, slug: str) -> dict[str, Any]:
     bundle = kb_doc_v401.build_show_context_v401(board, project, slug)
     src_tickets = (
         bundle.get("source_tickets")
@@ -533,6 +711,65 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
     bundle["constraint_evidence"] = kb_doc_constraints.build_constraint_evidence(
         board, project, src_tickets, tell_html=bundle.get("tell_html") or ""
     )
+    return bundle
+
+
+def build_show_director_prompt(board: Path, project: str, slug: str) -> str:
+    """Stage 1 prompt: choose one everyday real-world parallel and choreograph coherent micro-beats."""
+    bundle = _build_show_bundle(board, project, slug)
+    # Strip legacy show.js from director step so it invents a fresh real-world story
+    clean_bundle = {k: v for k, v in bundle.items() if k != "existing_show_js"}
+    return _append_identity_context(
+        board,
+        project,
+        "You are the Story Director for kb-doc SHOW (Stage 1 of 2 — Story & Narration ONLY, NO JavaScript yet).\n"
+        "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools.\n"
+        "Deliver a coherent, kid-clear story script using ONE everyday real-world scene whose physical cause-and-effect matches the software truth in `CONTEXT_BUNDLE`:\n"
+        "1. `software_core`: in plain words, what breaks, why the obvious shortcut still leaks, and what mechanism enforces correctness.\n"
+        "2. `real_world_theme`, `setting`, `cast`: one cohesive everyday place and cast of physical props/characters, each paired cleanly via `represents` to a short, spoken-friendly software concept name (e.g. `farm.html`, `build.mjs`, `verify.mjs`, `VM realms`, `JSON snapshots`).\n"
+        "3. `beats`: rapid `~1.5-3s` visual shifts opening inside stakes -> showing the shortcut failing -> showing the real safeguard working. Keep spoken `narration` natural (`~8-14` words per beat) and bridge key props directly inside `narration` with plain `'that's <concept>'` / `'those are <concept>'` phrases so the viewer hears and sees the mapping together.\n"
+        "Return STRICT JSON ONLY:\n"
+        '{"software_core": "...", "real_world_theme": "...", "setting": "...", '
+        '"cast": [{"actor": "...", "represents": "short readable concept"}], '
+        '"show_subtitle": "Short punchy subtitle", '
+        '"show_companion_html": "<p>Short companion takeaway.</p>", '
+        '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}], '
+        '"beats": [{"label": "...", "start": 0, "end": 2.4, "visual_action": "...", "camera": "...", "caption": "...", "narration": "..."}]}\n\n'
+        f"CONTEXT_BUNDLE:\n{json.dumps(clean_bundle, indent=2, ensure_ascii=False)}\n"
+        ,
+    )
+
+
+def build_show_animator_prompt(board: Path, project: str, slug: str, director_plan: dict[str, Any]) -> str:
+    """Stage 2 prompt: translate DIRECTOR_PLAN into crisp 480x270 HiDPI Canvas 2D JS."""
+    guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "show")
+    header = f"{guide}\n\n---\n\n" if guide else ""
+    return _append_identity_context(
+        board,
+        project,
+        header
+        + "You are the Canvas 2D Animator for kb-doc SHOW (Stage 2 of 2).\n"
+        "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools.\n"
+        "Translate `DIRECTOR_PLAN` faithfully into `export function mountShow(container, engine, meta)` following the SHOW Specification above.\n"
+        "Stage alignment checks:\n"
+        "- Preserve every beat's exact `{ label, start, end, caption, narration }` inside `const beats = [...]` and call `engine.drawSafeHud(ctx, t, beats)`.\n"
+        "- Use `{ x: 240, y: 135, zoom: 1 }` as the neutral `engine.withCamera(ctx, { x, y, zoom }, fn)` center and paint your full `480x270` background outside `withCamera`.\n"
+        "- Label visible props concisely using their `DIRECTOR_PLAN.cast` pairing (`actor · represents`). On beats where `narration` lands a `\"that's ...\"` / `\"those are ...\"` bridge, highlight that single target object and point one clean `\"that's <short concept>\"` callout straight at it (avoiding redundant stacked labels on the same prop).\n"
+        "Return STRICT JSON ONLY:\n"
+        '{"storyboard": {"software_core": "...", "real_world_scenario": "...", "cast": ["..."], "beats": [{"label": "...", "start": 0, "end": 2.4, "caption": "...", "narration": "..."}]}, '
+        '"show_js": "export function mountShow(container, engine, meta) { ... return engine.mount(container, { duration, beats, meta, render(ctx, { t, liveT }) { ... } }); }", '
+        '"show_subtitle": "...", '
+        '"show_companion_html": "...", '
+        '"resolve_feedback": []}\n\n'
+        f"TARGET: {project}/{slug}\n"
+        f"DIRECTOR_PLAN:\n{json.dumps(director_plan, indent=2, ensure_ascii=False)}\n"
+        ,
+    )
+
+
+def build_show_prompt(board: Path, project: str, slug: str) -> str:
+    """Build a read-only context bundle for on-demand Boss SHOW generation (480x270 2D retro Canvas)."""
+    bundle = _build_show_bundle(board, project, slug)
     guide = kb_doc_v401.load_internal_prompt(REPO_ROOT, "show")
     header = f"{guide}\n\n---\n\n" if guide else ""
     return _append_identity_context(
@@ -541,14 +778,10 @@ def build_show_prompt(board: Path, project: str, slug: str) -> str:
         header
         + "You are kb-doc running in SHOW mode (Boss on-demand).\n"
         "IMPORTANT: Respond in a single turn with STRICT JSON ONLY. Do NOT call any tools (run_command, read_file, view_file, grep_search, browser_*); the sandbox directory is empty by design.\n"
-        "Use `CONTEXT_BUNDLE.constraint_evidence` (`cases`, `preempted_constraints`, `pluto_tests`, `tell_decisions`, `tickets`) to turn this concept into ONE living cutaway physical machine inside a crisp 2x HiDPI 480x270 Canvas (`render(ctx, { t, liveT })`) where mute viewers immediately grasp why it works without reading paragraphs.\n"
-        "Ban wireframe telemetry cards and text dashboards: give abstract logic real body & motion (`drawGear`, `drawScaleBeam`, `drawTank`, `drawChannel`, `drawCoin`, `drawPadlock`, `drawDial`, plus custom Canvas 2D coops/pistons/valves/belts/crops inside safe stage `x in [34..446], y in [38..224]`).\n"
-        "Use `t` for beat choreography, `liveT` for continuous ambient motion (rotating gears, flowing channels, tank waves) so held narration beats never freeze, and keep each beat's `narration` to a crisp 8-12 words. "
-        "Note: `engine.boilOffset(t, seed, amp)` returns a scalar NUMBER (never `.x`/`.y`); use `engine.easeSpring(progress01)` for `[0..1]` curves; keep `withCamera` zoom `<= 1.28`. "
-        "Zero `Math.random()`, zero `Date.now()`, zero inline `style=` attributes.\n"
+        "Deliver the complete `SHOW Authoring Guide` above as a single JSON payload.\n"
         "Return STRICT JSON ONLY with schema:\n"
-        '{"storyboard": {"physical_analogy": "...", "zoom_target": "...", "beats": [{"label": "...", "start": 0, "end": 4.5, "but": "...", "so": "...", "term": "...", "narration": "..."}]}, '
-        '"show_js": "export function mountShow(container, engine, meta) { ... return engine.mount(container, { duration: 18, beats, meta, render(ctx, { t }) { ... } }); }", '
+        '{"storyboard": {"software_core": "...", "real_world_scenario": "...", "cast": ["real-world actor = software concept"], "beats": [{"label": "...", "start": 0, "end": 2.5, "caption": "...", "narration": "..."}]}, '
+        '"show_js": "export function mountShow(container, engine, meta) { ... return engine.mount(container, { duration, beats, meta, render(ctx, { t, liveT }) { ... } }); }", '
         '"show_subtitle": "Short punchy subtitle", '
         '"show_companion_html": "<p>Short companion takeaway.</p>", '
         '"resolve_feedback": [{"id": "fb-xxxx", "resolution_note": "..."}]}\n\n'
@@ -563,17 +796,66 @@ def run_tell_update(
     version: str,
     shipped_tickets: list[str],
     executor: Optional[Callable[[dict[str, Any], int], tuple[int, str, str]]] = None,
+    two_stage: Optional[bool] = None,
 ) -> dict[str, Any]:
-    """Run sterilized kb-doc TELL update and apply validated CRUD ops atomically."""
+    """Run sterilized kb-doc TELL update (2-stage Architect + Per-Section Deep Author when enabled) and apply atomically."""
     cfg = kb_doc_store.load_effective_config(board, project)
     kb_doc_store.purge_expired_feedback(board, project, retention_days=int(cfg.get("feedback_retention_days", 120)))
     run_id = "run-" + uuid.uuid4().hex[:8]
     t0 = time.monotonic()
-    prompt = build_tell_prompt(board, project, version, shipped_tickets)
+    use_two_stage = (executor is None) if two_stage is None else bool(two_stage)
 
     try:
-        payload, backend_used, fallback_used, attempts = _run_with_fallback_detailed(board, cfg, prompt, executor=executor)
+        if use_two_stage:
+            bundle = _collect_tell_bundle(board, project, version, shipped_tickets)
+            arch_prompt = build_tell_architect_prompt(board, project, version, shipped_tickets, bundle=bundle)
+            arch_plan, backend_used, fallback_used, attempts = _run_with_fallback_detailed(
+                board, cfg, arch_prompt, executor=executor
+            )
+            planned = [s for s in (arch_plan.get("sections") or []) if isinstance(s, dict) and s.get("slug")][:6]
+            if planned:
+                upserts: list[dict[str, Any]] = []
+                for sec_plan in planned:
+                    sec_prompt = build_tell_section_prompt(
+                        board, project, version, sec_plan, planned, bundle=bundle
+                    )
+                    sec_out, b2, fb2, sec_attempts = _run_with_fallback_detailed(
+                        board, cfg, sec_prompt, executor=executor
+                    )
+                    attempts.extend(sec_attempts)
+                    backend_used = b2 or backend_used
+                    fallback_used = bool(fallback_used or fb2)
+                    html_val = str(sec_out.get("tell_html") or "").strip()
+                    if not html_val:
+                        raise ValueError(f"kb-doc TELL Stage 2 returned empty tell_html for '{sec_plan.get('slug')}'.")
+                    upserts.append({
+                        "slug": sec_out.get("slug") or sec_plan["slug"],
+                        "parent_section": sec_out.get("parent_section") or sec_plan.get("parent_section") or "General",
+                        "title": sec_out.get("title") or sec_plan.get("title") or sec_plan["slug"],
+                        "summary": sec_out.get("summary") or sec_plan.get("summary") or "",
+                        "order": sec_out.get("order") if sec_out.get("order") is not None else sec_plan.get("order", 0),
+                        "source_tickets": sec_out.get("source_tickets") or sec_plan.get("source_tickets") or shipped_tickets,
+                        "stack_diagram": sec_out.get("stack_diagram"),
+                        "tell_html": html_val,
+                    })
+                payload = {
+                    "upsert_sections": upserts,
+                    "delete_sections": arch_plan.get("delete_sections") or [],
+                    "resolve_feedback": arch_plan.get("resolve_feedback") or [],
+                    "overrides_css": arch_plan.get("overrides_css"),
+                }
+            elif arch_plan.get("upsert_sections") is not None:
+                payload = arch_plan
+            else:
+                raise ValueError("kb-doc TELL Stage 1 returned neither sections nor upsert_sections.")
+        else:
+            prompt = build_tell_prompt(board, project, version, shipped_tickets)
+            payload, backend_used, fallback_used, attempts = _run_with_fallback_detailed(
+                board, cfg, prompt, executor=executor
+            )
+
         upserted: list[str] = []
+        upserted_set: set[str] = set()
         for sec in payload.get("upsert_sections") or []:
             kb_doc_v401.snapshot_section(board, project, sec["slug"])
             meta = kb_doc_store.upsert_section(
@@ -590,11 +872,19 @@ def run_tell_update(
             )
             kb_doc_v401.apply_stack_diagram_if_present(board, project, meta["slug"], sec.get("stack_diagram"))
             upserted.append(meta["slug"])
+            upserted_set.add(meta["slug"])
 
         deleted: list[str] = []
         for slug in payload.get("delete_sections") or []:
-            if kb_doc_store.delete_section(board, project, slug):
-                deleted.append(slug)
+            norm_del = str(slug or "").strip().lower()
+            if not norm_del or norm_del in upserted_set:
+                continue
+            try:
+                kb_doc_v401.snapshot_section(board, project, norm_del)
+            except Exception:
+                pass
+            if kb_doc_store.delete_section(board, project, norm_del):
+                deleted.append(norm_del)
 
         resolved_fb: list[str] = []
         for fb in payload.get("resolve_feedback") or []:
@@ -656,7 +946,29 @@ def run_show_generate(
     prompt = build_show_prompt(board, project, slug)
 
     try:
-        payload, backend_used, fallback_used, attempts = _run_with_fallback_detailed(board, cfg, prompt, executor=executor)
+        director_plan: Optional[dict[str, Any]] = None
+        if executor is None:
+            dir_prompt = build_show_director_prompt(board, project, slug)
+            director_plan, backend_used, fallback_used, attempts = _run_with_fallback_detailed(
+                board, cfg, dir_prompt, executor=None
+            )
+            prompt = build_show_animator_prompt(board, project, slug, director_plan)
+            payload, backend_used, fb_anim, anim_attempts = _run_with_fallback_detailed(
+                board, cfg, prompt, executor=None
+            )
+            fallback_used = bool(fallback_used or fb_anim)
+            attempts.extend(anim_attempts)
+            if isinstance(director_plan, dict):
+                if not payload.get("show_subtitle") and director_plan.get("show_subtitle"):
+                    payload["show_subtitle"] = director_plan["show_subtitle"]
+                if not payload.get("show_companion_html") and director_plan.get("show_companion_html"):
+                    payload["show_companion_html"] = director_plan["show_companion_html"]
+                if not payload.get("resolve_feedback") and director_plan.get("resolve_feedback"):
+                    payload["resolve_feedback"] = director_plan["resolve_feedback"]
+        else:
+            payload, backend_used, fallback_used, attempts = _run_with_fallback_detailed(
+                board, cfg, prompt, executor=executor
+            )
         show_js = str(payload.get("show_js") or "").strip()
         if not show_js:
             raise ValueError("kb-doc returned empty show_js.")
@@ -669,6 +981,7 @@ def run_show_generate(
                 + "\n\n[PREVIOUS SHOW_JS FAILED RUNTIME VERIFICATION — FIX EVERY ISSUE BELOW AND RETURN VALID STRICT JSON ONLY]\n"
                 + f"Verification issues: {issues}\n"
                 + "Checklist: `boilOffset` returns a scalar number (never `.x`/`.y`), use `engine.easeSpring(u)` for 0..1 progress, "
+                + "`engine.withCamera(ctx, { x, y, zoom }, fn)` uses `{ x: 240, y: 135, zoom: 1 }` as neutral center (never `{ x: 0, y: 0 }`), "
                 + "keep text inside x=[34..446] y=[38..224], ensure animations visibly move across beats.\n"
                 + f"Broken show_js:\n{show_js[:3500]}\n"
             )
@@ -724,6 +1037,7 @@ def run_show_generate(
             "backend_used": backend_used,
             "fallback_used": fallback_used,
             "tts_engine": tts_res.get("engine"),
+            "director_plan": director_plan,
             "status": "ok",
             "resolved_feedback": resolved_fb,
             "attempts": attempts,

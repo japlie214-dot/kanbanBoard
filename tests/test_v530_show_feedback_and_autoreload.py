@@ -59,9 +59,9 @@ class TestV530ShowAndFeedback(unittest.TestCase):
         self.assertIn("&bust=", sh)
 
         guide = (ROOT / "doc_prompts" / "SHOW-GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("physical_analogy", guide)
-        self.assertIn("zoom_target", guide)
+        self.assertIn("export function mountShow", guide)
         self.assertIn("engine.drawSafeHud", guide)
+        self.assertIn("full HTML5 Canvas 2D", guide)
 
     def test_02_targeted_feedback_filtering_source_tickets_merge_and_prompts(self):
         (self.board / "alpha" / "core").mkdir(parents=True)
@@ -110,7 +110,7 @@ class TestV530ShowAndFeedback(unittest.TestCase):
         show_ctx = kb_doc_v401.build_show_context_v401(self.board, "alpha", "core")
         self.assertEqual([f["text"] for f in show_ctx["open_boss_feedback"]], ["Fix SHOW star notch size"])
         show_prompt = kb_doc_runner.build_show_prompt(self.board, "alpha", "core")
-        self.assertIn("physical_analogy", show_prompt)
+        self.assertIn("export function mountShow", show_prompt)
         self.assertIn("Fix SHOW star notch size", show_prompt)
         self.assertNotIn("Clarify TELL retry table", show_prompt)
 

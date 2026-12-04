@@ -114,11 +114,15 @@ def build_show_context_v401(board: Path, project: str, slug: str) -> dict[str, A
     show_ver = meta.get("show_version")
     tell_ver = meta.get("tell_version") or kb_version.load_version_state(board, project).get("version", "V0.0.0")
     gap = compute_version_gap(board, project, show_ver, tell_ver)
-    fresh_synthesis = (not sec.get("has_show")) or (gap > 2)
-
     all_done = {t["ref"]: t for t in kb_version.scan_project_done_tickets(board, project)}
     state = kb_version.load_version_state(board, project)
     hist = state.get("history") or []
+    open_fb = [
+        fb for fb in kb_doc_store.list_feedback(board, project, status="open", target="show")
+        if fb.get("section") in (slug, "global")
+    ]
+    # Fresh synthesis when no SHOW exists, TELL jumped >2 versions, Boss sent SHOW feedback, or Show is regenerated on the same version (gap==0)
+    fresh_synthesis = (not sec.get("has_show")) or (gap > 2) or bool(open_fb) or (gap == 0)
 
     if fresh_synthesis:
         refs = (meta.get("source_tickets") or [])[-8:]
@@ -152,10 +156,6 @@ def build_show_context_v401(board: Path, project: str, slug: str) -> dict[str, A
         existing_show_js = sec.get("show_js") or None
         strategy = "bounded_delta"
 
-    open_fb = [
-        fb for fb in kb_doc_store.list_feedback(board, project, status="open", target="show")
-        if fb.get("section") in (slug, "global")
-    ]
     return {
         "mode": "SHOW",
         "strategy": strategy,

@@ -34,8 +34,34 @@ const strict = process.argv[4] === "1";
 const ops = [];
 const nanHits = [];
 const clipHits = [];
+const camOffsetHits = [];
 let currentCamZoom = 1;
 let matrixDepth = 0;
+let inCamDepth = 0;
+let curMat = [1, 0, 0, 1, 0, 0];
+const matStack = [];
+let camStageIn = 0;
+let camStageOff = 0;
+
+function mulMat(m, a, b, c, d, e, f) {
+  return [
+    m[0] * a + m[2] * b,
+    m[1] * a + m[3] * b,
+    m[0] * c + m[2] * d,
+    m[1] * c + m[3] * d,
+    m[0] * e + m[2] * f + m[4],
+    m[1] * e + m[3] * f + m[5],
+  ];
+}
+function txPt(x, y) {
+  return [curMat[0] * x + curMat[2] * y + curMat[4], curMat[1] * x + curMat[3] * y + curMat[5]];
+}
+function trackCamOp(x, y) {
+  if (inCamDepth <= 0) return;
+  const [sx, sy] = txPt(x, y);
+  if (sx >= 0 && sx <= 480 && sy >= 20 && sy <= 250) camStageIn += 1;
+  else if (sx < -16 || sx > 496 || sy < -16 || sy > 268) camStageOff += 1;
+}
 
 function checkArgs(name, args) {
   for (let i = 0; i < args.length; i++) {
@@ -51,34 +77,50 @@ const targetCtx = {
   measureText(s) { return { width: String(s || "").length * 6.0 }; },
   createRadialGradient(...a) { checkArgs("createRadialGradient", a); return fakeGrad; },
   createLinearGradient(...a) { checkArgs("createLinearGradient", a); return fakeGrad; },
-  save() { matrixDepth += 1; ops.push("save"); },
-  restore() { matrixDepth = Math.max(0, matrixDepth - 1); ops.push("restore"); },
-  setTransform(...a) { checkArgs("setTransform", a); },
-  translate(x, y) { checkArgs("translate", [x, y]); ops.push(`tr:${Math.round(x)},${Math.round(y)}`); },
-  scale(x, y) { checkArgs("scale", [x, y]); if (matrixDepth === 1 && Number.isFinite(x)) currentCamZoom = x; ops.push(`sc:${Number(x).toFixed(2)}`); },
-  rotate(a) { checkArgs("rotate", [a]); ops.push(`rot:${Number(a).toFixed(2)}`); },
+  save() { matrixDepth += 1; matStack.push(curMat.slice()); ops.push("save"); },
+  restore() { matrixDepth = Math.max(0, matrixDepth - 1); if (matStack.length) curMat = matStack.pop(); ops.push("restore"); },
+  setTransform(...a) { checkArgs("setTransform", a); curMat = [1, 0, 0, 1, 0, 0]; },
+  translate(x, y) { checkArgs("translate", [x, y]); if (Number.isFinite(x) && Number.isFinite(y)) curMat = mulMat(curMat, 1, 0, 0, 1, x, y); ops.push(`tr:${Math.round(x)},${Math.round(y)}`); },
+  scale(x, y) { checkArgs("scale", [x, y]); if (Number.isFinite(x) && Number.isFinite(y)) curMat = mulMat(curMat, x, 0, 0, y, 0, 0); if (matrixDepth === 1 && Number.isFinite(x)) currentCamZoom = x; ops.push(`sc:${Number(x).toFixed(2)}`); },
+  rotate(a) { checkArgs("rotate", [a]); if (Number.isFinite(a)) { const c = Math.cos(a), s = Math.sin(a); curMat = mulMat(curMat, c, s, -s, c, 0, 0); } ops.push(`rot:${Number(a).toFixed(2)}`); },
   beginPath() { ops.push("bp"); },
   closePath() {},
   setLineDash() {},
   moveTo(x, y) { checkArgs("moveTo", [x, y]); ops.push(`m:${Math.round(x)},${Math.round(y)}`); },
   lineTo(x, y) { checkArgs("lineTo", [x, y]); ops.push(`l:${Math.round(x)},${Math.round(y)}`); },
-  arc(x, y, r, s, e) { checkArgs("arc", [x, y, r, s, e]); ops.push(`arc:${Math.round(x)},${Math.round(y)},${Math.round(r)}`); },
-  ellipse(x, y, rx, ry, rot, s, e) { checkArgs("ellipse", [x, y, rx, ry, rot, s, e]); ops.push(`el:${Math.round(x)},${Math.round(y)}`); },
-  rect(x, y, w, h) { checkArgs("rect", [x, y, w, h]); ops.push(`r:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
-  roundRect(x, y, w, h, rad) { checkArgs("roundRect", [x, y, w, h, rad]); ops.push(`rr:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
-  fillRect(x, y, w, h) { checkArgs("fillRect", [x, y, w, h]); ops.push(`fr:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
-  strokeRect(x, y, w, h) { checkArgs("strokeRect", [x, y, w, h]); ops.push(`sr:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
+  arc(x, y, r, s, e) { checkArgs("arc", [x, y, r, s, e]); trackCamOp(x, y); ops.push(`arc:${Math.round(x)},${Math.round(y)},${Math.round(r)}`); },
+  ellipse(x, y, rx, ry, rot, s, e) { checkArgs("ellipse", [x, y, rx, ry, rot, s, e]); trackCamOp(x, y); ops.push(`el:${Math.round(x)},${Math.round(y)}`); },
+  rect(x, y, w, h) { checkArgs("rect", [x, y, w, h]); if (w < 380 && h < 220) trackCamOp(x + w / 2, y + h / 2); ops.push(`r:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
+  roundRect(x, y, w, h, rad) { checkArgs("roundRect", [x, y, w, h, rad]); if (w < 380 && h < 220) trackCamOp(x + w / 2, y + h / 2); ops.push(`rr:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
+  fillRect(x, y, w, h) { checkArgs("fillRect", [x, y, w, h]); if (w < 380 && h < 220) trackCamOp(x + w / 2, y + h / 2); ops.push(`fr:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
+  strokeRect(x, y, w, h) { checkArgs("strokeRect", [x, y, w, h]); if (w < 380 && h < 220) trackCamOp(x + w / 2, y + h / 2); ops.push(`sr:${Math.round(x)},${Math.round(y)},${Math.round(w)}`); },
   clearRect(x, y, w, h) { checkArgs("clearRect", [x, y, w, h]); },
   quadraticCurveTo(cpx, cpy, x, y) { checkArgs("quadraticCurveTo", [cpx, cpy, x, y]); ops.push(`qc:${Math.round(x)},${Math.round(y)}`); },
   bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) { checkArgs("bezierCurveTo", [cp1x, cp1y, cp2x, cp2y, x, y]); ops.push(`bc:${Math.round(x)},${Math.round(y)}`); },
   fill() { ops.push("fill"); },
   stroke() { ops.push("stroke"); },
   clip() {},
+  font: "600 10px system-ui, sans-serif",
+  textAlign: "left",
   fillText(txt, x, y, mw) {
     checkArgs("fillText", mw !== undefined ? [x, y, mw] : [x, y]);
-    ops.push(`txt:${String(txt).slice(0, 14)}@${Math.round(x)},${Math.round(y)}`);
-    if (matrixDepth <= 1 && (x < -12 || x > 492 || y < -8 || y > 278)) {
-      clipHits.push(`fillText(${JSON.stringify(String(txt).slice(0, 24))} @ ${Math.round(x)},${Math.round(y)})`);
+    const s = String(txt || "");
+    ops.push(`txt:${s.slice(0, 14)}@${Math.round(x)},${Math.round(y)}`);
+    trackCamOp(x, y);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      const [sx, sy] = txPt(x, y);
+      const scaleX = Math.hypot(curMat[0], curMat[1]) || 1;
+      const m = String(targetCtx.font || "").match(/(\d+(?:\.\d+)?)px/);
+      const fs = m ? parseFloat(m[1]) : 10;
+      const rawW = s.length * fs * 0.56 * scaleX;
+      const estW = mw !== undefined && Number.isFinite(mw) ? Math.min(mw * scaleX, rawW) : rawW;
+      const align = String(targetCtx.textAlign || "left").toLowerCase();
+      let x0 = sx, x1 = sx + estW;
+      if (align === "center") { x0 = sx - estW / 2; x1 = sx + estW / 2; }
+      else if (align === "right" || align === "end") { x0 = sx - estW; x1 = sx; }
+      if (x0 < -4 || x1 > 484 || sy < -8 || sy > 278) {
+        clipHits.push(`fillText(${JSON.stringify(s.slice(0, 28))} @ ${Math.round(x0)}..${Math.round(x1)},${Math.round(sy)})`);
+      }
     }
   },
   strokeText(txt, x, y) { checkArgs("strokeText", [x, y]); },
@@ -153,6 +195,16 @@ const realEngine = win.CinemaEngine;
 const engineProxy = Object.assign({}, realEngine, {
   mount(container, opts) { capturedOpts = opts; return realEngine.mount(container, opts); },
   createCinemaStage(container, opts) { capturedOpts = opts; return realEngine.createCinemaStage(container, opts); },
+  withCamera(ctx, cam, fn) {
+    if (cam && typeof cam.x === "number" && typeof cam.y === "number") {
+      if (Math.hypot(cam.x, cam.y) < 30 || cam.x < 40 || cam.x > 440 || cam.y < 30 || cam.y > 240) {
+        camOffsetHits.push(`cam(${Math.round(cam.x)},${Math.round(cam.y)})`);
+      }
+    }
+    inCamDepth += 1;
+    try { return realEngine.withCamera(ctx, cam, fn); }
+    finally { inCamDepth -= 1; }
+  },
 });
 
 const fatal = [];
@@ -181,6 +233,9 @@ try {
         ops.length = 0;
         currentCamZoom = 1;
         matrixDepth = 0;
+        inCamDepth = 0;
+        curMat = [1, 0, 0, 1, 0, 0];
+        matStack.length = 0;
         capturedOpts.render(ctxProxy, {
           t, liveT: t, duration: dur, beats, meta: { project: "verify", slug: "verify" },
           width: realEngine.W, height: realEngine.H, engine: engineProxy,
@@ -208,6 +263,9 @@ try {
         sigs.add(ops.join("|"));
       }
       if (nanHits.length) fatal.push(`NaN/Infinity draw args detected: ${nanHits.slice(0, 4).join(", ")}`);
+      if (camStageIn + camStageOff >= 8 && (camStageOff > camStageIn || (camOffsetHits.length >= 4 && camStageOff > 0))) {
+        warnings.push(`Foreground camera target displaced scene off-canvas (${camStageIn} in-view vs ${camStageOff} off-screen; neutral withCamera center is {x:240,y:135,zoom:1}, not {x:0,y:0})`);
+      }
       if (clipHits.length > 3) warnings.push(`Off-canvas clipped text: ${clipHits.slice(0, 3).join(", ")}`);
       if (minOps < 6) warnings.push(`Too few canvas draw operations per frame (${minOps} < 6)`);
       if (sigs.size < 2) warnings.push("Animation appears completely static/frozen across all beats");

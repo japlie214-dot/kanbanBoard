@@ -161,8 +161,10 @@ class TestV540ConstraintChainAndTTS(unittest.TestCase):
         self.assertNotIn("data-tip", enh)
 
         guide = (ROOT / "doc_prompts" / "SHOW-GUIDE.md").read_text(encoding="utf-8")
-        for tok in ("Constraint-Chain", "BUT", "SO", "narration", "physical_analogy", "zoom_target"):
+        for tok in ("full HTML5 Canvas 2D", "narration", "liveT", "DPR=2"):
             self.assertIn(tok, guide)
+        for banned in ("beats (4 beats", "physical_analogy", "Shared Camshaft"):
+            self.assertNotIn(banned, guide)
 
     def test_04_wire_v540_prompt_injection_and_http_audio_route(self):
         self.assertEqual(wire_v540.main(["--check"]), 0)

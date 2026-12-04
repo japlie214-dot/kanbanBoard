@@ -1,22 +1,19 @@
-# TELL Authoring Guide (S-Tier Engineering Reference)
+# TELL Authoring Guide (Code-Grounded Engineering Reference)
 
-Write for engineers who want exact contracts fast. Apply every rule below:
+Deliver documentation so an engineer can understand, modify, build, test, or debug a subsystem **from the page alone** without guessing or opening raw files first.
 
-## Information Architecture & Hierarchy
-- Group pages by subsystem and reader intent (`parent_section` -> subsection `slug`), two levels deep.
-- Update only subsections touched by this version's shipped tickets or open Boss feedback.
-- Maintain two autonomous domain-paper-trail subsections when warranted by shipped tickets or Cases:
-  - **`glossary`**: **canonical** project vocabulary—tight definitions only, zero implementation prose.
-  - **`decisions`**: **three-gate** ADRs only—record a choice solely when it is (1) hard to reverse, (2) surprising without context, and (3) a real trade-off.
+## Subsystem Sectioning (`parent_section` -> `slug`)
+- **Group by durable architecture & reader task, two levels deep:** Organize pages around cohesive runtime subsystems and workflows (e.g., Simulation Engine, Build Pipeline, Verification Harness, Domain Glossary). Split whenever one section mixes distinct runtimes or pipelines, and fold cross-cutting feature tickets into the affected subsystem pages rather than creating ticket-shaped changelog pages.
+- **Canonical domain & decision pages:** Keep `glossary` purely as canonical domain vocabulary (`<dl>` definitions shared across code and tests). Record cross-cutting ADRs in `decisions` only when a choice is hard to reverse, surprising without context, and involves a real trade-off.
 
-## Three Reading Speeds per Subsection
-1. **Lead invariant** (1–2 sentences): state the exact guarantee first.
-2. **Exact contract or map**: show real CLI flags, wire schemas, error codes, tables, or a declarative `stack_diagram` JSON object (`{title, groups:[{id,label,tone,nodes:[{id,title,subtitle,icon}]}], edges:[{from,to,label,tone,style}]}`).
-3. **Failure modes & witness bounds**: state exact rejected inputs and status codes (e.g., `403`, `400`, `120d`).
+## Engineering Depth & Structure
+Shape each page to fit the subsystem's real mechanics using exact identifiers directly verified in `source_files` and `CONTEXT_BUNDLE`:
+1. **Lead invariant:** State the core guarantee or runtime contract in 1–2 direct sentences.
+2. **Exact contracts & data model:** Document real symbol/function names, state fields with default/boundary values, DOM IDs/selectors, bundle markers, HTTP/CLI flags, exit codes, and minimal `<pre><code>` / `<table>` / `<dl>` / `stack_diagram` views (`{title, groups:[{id,label,tone,nodes:[{id,title,subtitle,icon}]}], edges:[{from,to,label,tone,style}]}`).
+3. **Execution flow & failure bounds:** Trace key runtime steps (`<ol>`) and exact failure modes, rejected inputs, clamp limits, or verification assertions.
 
 ## Output Hygiene
-- Emit pure sanitized HTML fragments in `tell_html` (zero `<script>`, zero `style=""`, zero inline `on*` handlers).
-- Vary layout per subsection; supply optional `overrides_css` when a project benefits from custom styling.
+- Emit pure HTML fragments in `tell_html` (zero `<script>`, zero `style=""`, zero inline `on*` handlers; vary layout per section rather than repeating a rigid template; optional `overrides_css` when helpful).
 
 <!-- v5.4.1:why-built-this-way -->
 ## Why Built This Way (ADR-lite, 2–4 Bullets)

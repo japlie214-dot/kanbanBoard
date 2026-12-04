@@ -149,7 +149,56 @@ def _is_confined_to(child: Path, parent: Path) -> bool:
         return False
 
 
-def _resolve_project_repo_root(board: Path, project: str, repo_root: Optional[Path]) -> Optional[Path]:
+_SECRET_FILE_RE = re.compile(
+    r"(?:^|/)(?:\.env(?:\.[^/]+)?|id_rsa(?:\.pub)?|\.npmrc|\.netrc|credentials[^/]*\.json|secrets?[^/]*\.json|[^/]+\.(?:pem|key|p12|pfx))$",
+    re.I,
+)
+_SKIP_DIR_NAMES = {
+    ".git", ".hg", ".svn", "node_modules", "__pycache__", ".pytest_cache",
+    ".venv", "venv", "dist", "build", ".next", "coverage", "board",
+    "_doc_sandbox", "_doc_home", "res", "snap",
+}
+_TEXT_CODE_EXTS = {
+    ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".htm",
+    ".css", ".scss", ".json", ".toml", ".yaml", ".yml", ".md", ".sh", ".sql",
+}
+
+
+def _iter_frontmatter_repo_paths(meta: dict[str, Any]) -> list[str]:
+    candidates: list[str] = []
+    for key in ("repo_path", "repo_root", "path", "repo"):
+        val = str(meta.get(key) or "").strip()
+        if val:
+            candidates.append(val)
+    raw_paths = meta.get("repo_paths")
+    if isinstance(raw_paths, str) and raw_paths.strip():
+        candidates.append(raw_paths.strip())
+    elif isinstance(raw_paths, list):
+        candidates.extend(str(x).strip() for x in raw_paths if str(x).strip())
+    return candidates
+
+
+def _read_project_doc_code_hints(proj_md: Path) -> list[str]:
+    if not proj_md.is_file():
+        return []
+    try:
+        raw = proj_md.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    hints: list[str] = []
+    for m in re.finditer(r"`([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,8})`", _strip_frontmatter(raw)):
+        rel = m.group(1).strip().replace("\\", "/")
+        if rel not in hints:
+            hints.append(rel)
+    return hints
+
+
+def _resolve_project_repo_root(
+    board: Path,
+    project: str,
+    repo_root: Optional[Path] = None,
+    reference_files: Optional[Sequence[str]] = None,
+) -> Optional[Path]:
     if repo_root is not None:
         try:
             rp = Path(repo_root).resolve()
@@ -160,20 +209,38 @@ def _resolve_project_repo_root(board: Path, project: str, repo_root: Optional[Pa
     if not project or not SAFE_PROJ_RE.match(project):
         return None
     proj_md = Path(board) / project / "project.md"
-    if not proj_md.is_file():
-        return None
-    try:
-        meta = _parse_frontmatter(proj_md.read_text(encoding="utf-8", errors="replace"))
-    except OSError:
-        return None
-    for key in ("repo_path", "repo_root", "path", "repo"):
-        val = str(meta.get(key) or "").strip()
-        if not val or val.startswith("http://") or val.startswith("https://"):
-            continue
+    if proj_md.is_file():
         try:
-            cand = Path(val).expanduser().resolve()
-            if cand.is_dir():
-                return cand
+            meta = _parse_frontmatter(proj_md.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            meta = {}
+        for val in _iter_frontmatter_repo_paths(meta):
+            if val.startswith("http://") or val.startswith("https://"):
+                continue
+            try:
+                cand = Path(val).expanduser().resolve()
+                if cand.is_dir():
+                    return cand
+            except OSError:
+                continue
+
+    # Sibling/parent workspace discovery only when real referenced source files verify the match
+    probes = [str(f).replace("\\", "/").lstrip("./") for f in (reference_files or []) if str(f).strip()]
+    probes.extend(h for h in _read_project_doc_code_hints(proj_md) if h not in probes)
+    if not probes:
+        return None
+    board_r = Path(board).resolve()
+    for cand in (board_r.parent, board_r.parent.parent / project):
+        try:
+            cand_r = cand.resolve()
+            if not cand_r.is_dir():
+                continue
+            for rel in probes:
+                if ".." in rel.split("/") or re.match(r"^[A-Za-z]:", rel):
+                    continue
+                target = (cand_r / rel)
+                if _is_confined_to(target, cand_r) and target.is_file():
+                    return cand_r
         except OSError:
             continue
     return None
@@ -509,3 +576,155 @@ def build_constraint_evidence(
         "key_constraints": tensions[:8],
         "has_recorded_constraints": bool(cases or preempted or pluto_tests or tell_decisions or tickets or epic_docs),
     }
+
+
+def _safe_read_confined_source(
+    repo_root: Path,
+    rel_path: str,
+    *,
+    max_file_bytes: int = 16000,
+    bundle_skip_bytes: int = 28000,
+) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
+    """Safely read one confined text source file; skips secrets, binaries, escapes, and large built bundles."""
+    norm = str(rel_path or "").strip().replace("\\", "/").lstrip("./")
+    if not norm or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm) or ".." in norm.split("/"):
+        return None, None
+    if _SECRET_FILE_RE.search(norm):
+        return None, None
+    cand = repo_root / norm
+    if not _is_confined_to(cand, repo_root) or not cand.is_file():
+        return None, None
+    ext = cand.suffix.lower()
+    if ext not in _TEXT_CODE_EXTS:
+        return None, None
+    try:
+        size = cand.stat().st_size
+    except OSError:
+        return None, None
+
+    idx_entry: dict[str, Any] = {"path": norm, "bytes": size}
+    # Large compiled HTML/JS bundles (e.g. farm.html/preview.html) are indexed without crowding out source files
+    if size > bundle_skip_bytes and ext in (".html", ".htm", ".js", ".css"):
+        idx_entry["kind"] = "large_artifact_omitted"
+        return idx_entry, None
+
+    try:
+        raw_bytes = cand.read_bytes()
+    except OSError:
+        return idx_entry, None
+    if b"\x00" in raw_bytes[:1024]:
+        return None, None
+    text = raw_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    truncated = len(text) > max_file_bytes
+    if truncated:
+        head = int(max_file_bytes * 0.68)
+        tail = max_file_bytes - head - 32
+        content = text[:head].rstrip() + "\n\n/* ... truncated middle ... */\n\n" + text[-max(0, tail):].lstrip()
+    else:
+        content = text
+    idx_entry["kind"] = "source"
+    return idx_entry, {"path": norm, "bytes": size, "truncated": truncated, "content": content}
+
+
+def collect_repo_source_context(
+    board: Path,
+    project: str,
+    reference_files: Sequence[str] = (),
+    *,
+    repo_root: Optional[Path] = None,
+    max_total_bytes: int = 44000,
+    max_file_bytes: int = 16000,
+    max_index_files: int = 50,
+) -> dict[str, Any]:
+    """Collect bounded file index + confined source contents for kb-doc TELL prompts."""
+    proj_md = Path(board) / project / "project.md"
+    hints = _read_project_doc_code_hints(proj_md) if (project and SAFE_PROJ_RE.match(project)) else []
+    priority: list[str] = []
+    for rel in list(reference_files) + hints:
+        norm = str(rel or "").strip().replace("\\", "/").lstrip("./")
+        if norm and norm not in priority:
+            priority.append(norm)
+
+    resolved = _resolve_project_repo_root(Path(board), project, repo_root=repo_root, reference_files=priority)
+    if resolved is None:
+        return {"repo_root": None, "file_index": [], "source_files": []}
+
+    ordered_rels: list[str] = list(priority)
+    seen = set(ordered_rels)
+    # Discover top-level + depth<=2 code files inside resolved repo_root (never descending into skipped dirs)
+    try:
+        for p in sorted(resolved.rglob("*")):
+            if len(ordered_rels) >= max_index_files:
+                break
+            if not p.is_file():
+                continue
+            try:
+                rel_p = p.resolve().relative_to(resolved)
+            except (OSError, ValueError):
+                continue
+            if len(rel_p.parts) > 3 or any(part in _SKIP_DIR_NAMES or part.startswith(".") for part in rel_p.parts[:-1]):
+                continue
+            if p.suffix.lower() not in _TEXT_CODE_EXTS:
+                continue
+            rel_s = rel_p.as_posix()
+            if rel_s not in seen and not _SECRET_FILE_RE.search(rel_s):
+                seen.add(rel_s)
+                ordered_rels.append(rel_s)
+    except OSError:
+        pass
+
+    file_index: list[dict[str, Any]] = []
+    source_files: list[dict[str, Any]] = []
+    used_bytes = 0
+    for rel in ordered_rels[:max_index_files]:
+        idx_item, src_item = _safe_read_confined_source(resolved, rel, max_file_bytes=max_file_bytes)
+        if idx_item is not None:
+            file_index.append(idx_item)
+        if src_item is not None and used_bytes + len(src_item["content"]) <= max_total_bytes:
+            source_files.append(src_item)
+            used_bytes += len(src_item["content"])
+
+    return {
+        "repo_root": resolved.as_posix(),
+        "file_index": file_index,
+        "source_files": source_files,
+    }
+
+
+def extract_source_files_for_paths(
+    board: Path,
+    project: str,
+    assigned_files: Sequence[str],
+    source_context: Optional[dict[str, Any]] = None,
+    *,
+    max_total_bytes: int = 44000,
+    max_file_bytes: int = 18000,
+) -> list[dict[str, Any]]:
+    """Return confined source files matching `assigned_files` (reading directly if outside truncated Stage-1 cache)."""
+    ctx = source_context or {}
+    cached = {f["path"]: f for f in (ctx.get("source_files") or []) if isinstance(f, dict) and f.get("path")}
+    repo_root = Path(ctx["repo_root"]).resolve() if ctx.get("repo_root") else _resolve_project_repo_root(
+        Path(board), project, reference_files=assigned_files
+    )
+
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    used_bytes = 0
+    for raw_rel in assigned_files:
+        norm = str(raw_rel or "").strip().replace("\\", "/").lstrip("./")
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        item = cached.get(norm)
+        if item is None and repo_root is not None:
+            _, item = _safe_read_confined_source(repo_root, norm, max_file_bytes=max_file_bytes)
+        if item is not None and used_bytes + len(item["content"]) <= max_total_bytes:
+            out.append(item)
+            used_bytes += len(item["content"])
+    if not out:
+        # Graceful fallback: include top cached source files if assigned_files missed or couldn't resolve
+        for item in (ctx.get("source_files") or []):
+            if used_bytes + len(item["content"]) <= max_total_bytes:
+                out.append(item)
+                used_bytes += len(item["content"])
+    return out
