@@ -10,8 +10,8 @@
     {
       "name": "kanban-board",
       "source": {
-        "source": "github",
-        "repo": "japlie214-dot/kanbanBoard",
+        "source": "url",
+        "url": "https://github.com/japlie214-dot/kanbanBoard.git",
         "ref": "v5.5.1"
       },
       "description": "Kanban task tracking with OTP QA isolation, hooks, and kb-qa gating.",

@@ -152,8 +152,10 @@ class MarketplaceTests(unittest.TestCase):
         pj = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         root_pj = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
         entry = next(p for p in mp["plugins"] if p["name"] == pj["name"])
-        self.assertEqual(entry["source"]["source"], "github")
-        self.assertEqual(entry["source"]["repo"], "japlie214-dot/kanbanBoard")
+        # HTTPS clone URL, not {"source": "github"}: that one clones over SSH, which fails
+        # without an SSH key or where port 22 is blocked.
+        self.assertEqual(entry["source"]["source"], "url")
+        self.assertEqual(entry["source"]["url"], "https://github.com/japlie214-dot/kanbanBoard.git")
         self.assertEqual(entry["source"]["ref"], "v" + pj["version"])
         self.assertEqual(entry["version"], pj["version"])
         self.assertEqual(root_pj["version"], pj["version"])
