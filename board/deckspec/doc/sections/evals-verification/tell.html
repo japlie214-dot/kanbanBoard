@@ -1,0 +1,113 @@
+<article>
+  <header>
+    <p><strong>Lead Invariant:</strong> <code>deckspec</code> separates zero-cost deterministic CLI gates (plugin validation, library integrity, pointer resolution, and scoped markdown hygiene) from model-backed <code>claude plugin eval</code> suites that run only with explicit approval and test skill behavior in isolation from external builders.</p>
+  </header>
+
+  <section>
+    <h2>Eval Suite Cases (<code>evals/</code>)</h2>
+    <p>The <code>evals/</code> directory contains 8 cases covering skill triggering, storyline construction, look recommendation, user-library browsing, inspiration capture, and negative non-triggering. Each case pairs a <code>prompt.md</code> with one or more grader files under <code>graders/</code>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Case</th>
+          <th>Purpose</th>
+          <th>Graders &amp; Fixtures</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>evals/qbr-storyline/</code></td>
+          <td>Tests QBR storyline generation and action-title quality</td>
+          <td><code>prompt.md</code>; <code>graders/skill-fired.md</code>, <code>graders/action-titles.md</code>, <code>graders/storyline-file.md</code></td>
+        </tr>
+        <tr>
+          <td><code>evals/pick-a-look/</code></td>
+          <td>Tests look selection and specific design direction</td>
+          <td><code>prompt.md</code>; <code>graders/skill-fired.md</code>, <code>graders/specific-direction.md</code></td>
+        </tr>
+        <tr>
+          <td><code>evals/tighten-titles/</code></td>
+          <td>Tests rewriting topic headers into claim-based action titles</td>
+          <td><code>prompt.md</code>; <code>graders/skill-fired.md</code>, <code>graders/claims-not-topics.md</code></td>
+        </tr>
+        <tr>
+          <td><code>evals/no-trigger/</code></td>
+          <td>Negative test ensuring <code>deckspec</code> stays silent on non-deck prompts</td>
+          <td><code>prompt.md</code>; <code>graders/answered.md</code>, <code>graders/no-deckspec.md</code></td>
+        </tr>
+        <tr>
+          <td><code>evals/recommend-investor/</code></td>
+          <td>Tests recommending a fitting sample for an investor deck</td>
+          <td><code>prompt.md</code>; <code>graders/fitting-sample.md</code></td>
+        </tr>
+        <tr>
+          <td><code>evals/recommend-keynote/</code></td>
+          <td>Tests recommending a keynote sample with concrete direction</td>
+          <td><code>graders/specific-direction.md</code></td>
+        </tr>
+        <tr>
+          <td><code>evals/own-library/</code></td>
+          <td>Tests browsing <code>.deckspec/library/</code> alongside the built-in library</td>
+          <td><code>case.yaml</code>, <code>fixture.sh</code>, <code>prompt.md</code>; <code>graders/uses-team-library.md</code></td>
+        </tr>
+        <tr>
+          <td><code>evals/save-inspiration/</code></td>
+          <td>Tests capturing a user-owned deck as a library sample</td>
+          <td><code>case.yaml</code>, <code>fixture.sh</code>, <code>prompt.md</code>; <code>graders/character-note.md</code>, <code>graders/index-row.md</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Grader Types &amp; Runtime Constraint</h3>
+    <dl>
+      <dt><code>tool_used</code> (<code>Skill</code>)</dt>
+      <dd>Verifies whether the <code>deckspec</code> skill fired. In <code>evals/no-trigger/graders/no-deckspec.md</code>, the negative assertion sets <code>tool_used Skill deckspec min 0 max 0 arm both</code> so any activation fails the case.</dd>
+      <dt><code>file_exists</code></dt>
+      <dd>Asserts expected output artifacts exist on disk, such as <code>index.md</code> (<code>graders/index-row.md</code>) and <code>character.md</code> (<code>graders/character-note.md</code>) in <code>evals/save-inspiration/</code>.</dd>
+      <dt><code>llm</code> rubrics &amp; <code>regex</code></dt>
+      <dd>Evaluates qualitative outputs (action titles as claims rather than topics, fitting sample recommendations, specific design direction, and team-library attribution).</dd>
+    </dl>
+    <p><strong>Eval Isolation Constraint:</strong> <code>claude plugin eval . --runs 1</code> loads only the plugin under test without <code>/slides</code> or <code>/pptx</code>. Consequently, eval cases verify storyline planning, look selection, recommendation quality, and triggering rather than a full builder export; builder pairing is verified via hands-on review. Because running the eval suite incurs model calls, it is gated behind explicit approval.</p>
+  </section>
+
+  <section>
+    <h2>Isolated Temp-Dir Scaffold Fixtures</h2>
+    <p>Both <code>evals/own-library/</code> and <code>evals/save-inspiration/</code> ship <code>case.yaml</code> and <code>fixture.sh</code> scaffolds so filesystem state can be seeded and verified locally in temporary directories without spending model tokens:</p>
+    <ul>
+      <li><code>evals/own-library/fixture.sh</code> + <code>case.yaml</code>: seeds a project-local <code>.deckspec/library/</code> containing <code>looks/harbor-house/</code>.</li>
+      <li><code>evals/save-inspiration/fixture.sh</code> + <code>case.yaml</code>: seeds <code>deck/kickoff.html</code> as an existing user-owned deck ready to capture into a library.</li>
+    </ul>
+    <pre><code># Positive scaffold check: seeds .deckspec/library/ and validates structure
+T=$(mktemp -d) &amp;&amp; (cd "$T" &amp;&amp; bash /c/Projects/deckspec/evals/own-library/fixture.sh) &amp;&amp; python scripts/check-library.py "$T/.deckspec/library"
+# Expected: 1 looks, 0 storylines, 0 problem(s) (exit 0)
+
+# Negative check: removing character.md must fail validation
+rm "$T/.deckspec/library/looks/harbor-house/character.md"
+python scripts/check-library.py "$T/.deckspec/library"; echo "exit $?"
+# Expected: exits 1 naming missing character.md</code></pre>
+  </section>
+
+  <section>
+    <h2>CLI Verification Gates</h2>
+    <p>Before shipping changes, run the four deterministic verification gates from the repository root:</p>
+    <ol>
+      <li><strong>Plugin Manifest Validation:</strong> <code>claude plugin validate --strict .</code> — must report <code>Validation passed</code> (exit <code>0</code>).</li>
+      <li><strong>Library Integrity Check:</strong> <code>python -X utf8 scripts/check-library.py</code> — verifies the built-in library reports <code>12 looks, 3 storylines, 0 problem(s)</code> (exit <code>0</code>). Negative check: planting an unindexed folder (e.g. <code>looks/planted</code>) fails with <code>look planted: folder not in index.md</code> and exits <code>1</code>.</li>
+      <li><strong>Pointer Resolution Loop:</strong> confirms every <code>references/*.md</code> and <code>library/*.md</code> target cited in <code>skills/deckspec/SKILL.md</code> and <code>skills/deckspec/references/*.md</code> exists on disk with zero <code>MISSING</code> hits.</li>
+      <li><strong>Scoped Markdown Hygiene Grep:</strong> scans <code>skills/deckspec</code> for banned measurement prescriptions (<code>px</code>, <code>pt</code>), <code>THEME</code> objects, and removed prescriptive files (<code>builders.md</code>, <code>layouts.md</code>, <code>sizes.md</code>, <code>style.md</code>), expecting <code>CLEAN</code>.</li>
+    </ol>
+    <pre><code>claude plugin validate --strict .
+python -X utf8 scripts/check-library.py
+(cd skills/deckspec &amp;&amp; for f in $(grep -ohE '(references|library)/[a-zA-Z/-]+\.md' SKILL.md references/*.md | sort -u); do test -f "$f" || echo MISSING $f; done)
+grep -rnE '[0-9]+ ?(px|pt)\b|THEME|builders\.md|layouts\.md|sizes\.md|style\.md' --include=*.md skills/deckspec || echo CLEAN</code></pre>
+  </section>
+
+  <section>
+    <h3>Why Built This Way</h3>
+    <ul>
+      <li><strong>Repo-wide grep for removed filenames → False-positive failures on historical changelog prose in <code>docs/</code> (QA case C169) → Scoped hygiene grep strictly to <code>--include=*.md skills/deckspec</code> (verified PASS in C172).</strong></li>
+      <li><strong>Running <code>claude plugin eval</code> for every verification pass → High model-call cost and missing <code>/slides</code> or <code>/pptx</code> builders in isolated evals → Split zero-cost local <code>fixture.sh</code> + <code>check-library.py</code> checks from model-backed eval runs.</strong></li>
+      <li><strong>Positive-only triggering evals → Unchecked false-positive skill activations on unrelated prompts → Added <code>evals/no-trigger/</code> enforcing <code>tool_used Skill deckspec min 0 max 0 arm both</code>.</strong></li>
+    </ul>
+  </section>
+</article>

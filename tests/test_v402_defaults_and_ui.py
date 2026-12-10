@@ -111,7 +111,7 @@ class TestV402DefaultsAndUI(unittest.TestCase):
             try:
                 with urlopen(f"{base}/health") as r:
                     health = json.loads(r.read().decode("utf-8"))
-                self.assertIn(health["version"], ("4.0.2", "5.0.0", "5.1.0", "5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3"))
+                self.assertIn(health["version"], ("4.0.2", "5.0.0", "5.1.0", "5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3", "5.5.4"))
 
                 with urlopen(f"{base}/api/board?summary=1") as r:
                     summary = json.loads(r.read().decode("utf-8"))

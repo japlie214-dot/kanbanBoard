@@ -1,0 +1,15 @@
+{
+  "slug": "evals-verification",
+  "title": "Eval Suite & Verification Gates",
+  "summary": "Verifies skill triggering, recommendation quality, library integrity, and markdown hygiene through eval cases, scaffold fixtures, and CLI checks.",
+  "parent_section": "Quality",
+  "source_tickets": [
+    "deckspec/evals/T001",
+    "deckspec/own-library/T001",
+    "deckspec/sample-library/T001"
+  ],
+  "tell_version": "V0.4.0",
+  "tell_updated_at": "2026-12-10T02:44:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

@@ -1,0 +1,110 @@
+<article>
+  <section>
+    <h2>Core Packaging Invariant</h2>
+    <p><code>deckspec</code> uses a unified <strong>repo-root = plugin-root = marketplace-root</strong> layout so <code>https://github.com/japlie214-dot/deckspec</code> registers directly as a self-hosted Claude Code plugin marketplace (<code>deckspec-plugins</code>) and installs <code>deckspec</code> at version <code>0.4.0</code> from <code>./</code>. Both <code>.claude-plugin/plugin.json</code> and <code>.claude-plugin/marketplace.json</code> must remain synchronized at <code>0.4.0</code> and pass <code>claude plugin validate --strict .</code> before release.</p>
+  </section>
+
+  <section>
+    <h2>Manifests &amp; Repository Layout</h2>
+    <p>The plugin and marketplace descriptors live under <code>.claude-plugin/</code> at the repository root, while specifications are isolated in <code>docs/</code> to keep the installed plugin cache minimal.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Path</th>
+          <th>Role</th>
+          <th>Verified Contract / Contents</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>.claude-plugin/plugin.json</code></td>
+          <td>Plugin manifest</td>
+          <td><code>version</code>: <code>"0.4.0"</code>, <code>displayName</code>: <code>"deckspec — curated deck inspiration"</code></td>
+        </tr>
+        <tr>
+          <td><code>.claude-plugin/marketplace.json</code></td>
+          <td>Marketplace catalog</td>
+          <td>Marketplace <code>deckspec-plugins</code> with a single entry: <code>name: "deckspec"</code>, <code>source: "./"</code>, <code>version: "0.4.0"</code>, <code>category: "design"</code></td>
+        </tr>
+        <tr>
+          <td><code>README.md</code></td>
+          <td>User &amp; install guide</td>
+          <td>Documents CLI and <code>/plugin</code> install commands (<code>marketplace add japlie214-dot/deckspec</code>), usage, and library table with thumbnails</td>
+        </tr>
+        <tr>
+          <td><code>CHANGELOG.md</code></td>
+          <td>Release history</td>
+          <td>Covers versions <code>0.1</code> through <code>0.4</code></td>
+        </tr>
+        <tr>
+          <td><code>PRIVACY.md</code> &amp; <code>NOTICE</code></td>
+          <td>Privacy &amp; attribution</td>
+          <td>States no network calls and omits <code>ppt-mcp</code> references</td>
+        </tr>
+        <tr>
+          <td><code>LICENSE</code></td>
+          <td>Licensing</td>
+          <td>MIT License</td>
+        </tr>
+        <tr>
+          <td><code>docs/deckspec_spec.md</code></td>
+          <td>Architecture spec</td>
+          <td>Spec <code>v1.0</code> (alongside <code>docs/deckspec_spec.v0.1-draft.md</code>); retains historical <code>"parked"</code> notes on <code>ppt-mcp</code></td>
+        </tr>
+        <tr>
+          <td><code>.gitignore</code></td>
+          <td>VCS hygiene</td>
+          <td>Excludes local scratch and generated artifacts</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Installation Commands</h2>
+    <p>Users register the GitHub repository as a marketplace and install the plugin by <code>&lt;plugin&gt;@&lt;marketplace&gt;</code> identifier:</p>
+    <pre><code>claude plugin marketplace add japlie214-dot/deckspec
+claude plugin install deckspec@deckspec-plugins
+claude plugin list</code></pre>
+    <p><code>README.md</code> also documents the equivalent interactive <code>/plugin</code> commands for Claude Code sessions.</p>
+  </section>
+
+  <section>
+    <h2>Verification &amp; Isolated <code>CLAUDE_CONFIG_DIR</code> Flow</h2>
+    <p>Release verification validates the manifests strictly and exercises a full marketplace add and plugin install inside an isolated temporary <code>CLAUDE_CONFIG_DIR</code>:</p>
+    <ol>
+      <li>Run <code>claude plugin validate --strict .</code> at the repository root and confirm <code>Validation passed</code> (directory-profile warning <code>ICON_MISSING</code> is deferred to the directory-listing epic).</li>
+      <li>Create a temporary directory and export <code>CLAUDE_CONFIG_DIR</code> pointing to it so host user state is untouched.</li>
+      <li>Add the local repository as a marketplace and install <code>deckspec@deckspec-plugins</code>.</li>
+      <li>Verify <code>claude plugin list</code> reports <code>Version 0.4.0</code> and confirm the installed cache contains <code>skills/deckspec/SKILL.md</code> plus all <code>12</code> <code>thumb.png</code> files.</li>
+    </ol>
+    <pre><code>claude plugin validate --strict .
+T=$(mktemp -d); export CLAUDE_CONFIG_DIR="$T"
+claude plugin marketplace add "C:/Projects/deckspec" &amp;&amp; claude plugin install deckspec@deckspec-plugins
+claude plugin list | grep -A1 deckspec@
+find "$T" -path "*deckspec*/SKILL.md"
+find "$T" -path "*deckspec*/thumb.png" | wc -l
+rm -rf "$T"</code></pre>
+  </section>
+
+  <section>
+    <h2>Failure Modes &amp; Rejected Configurations</h2>
+    <dl>
+      <dt>External or parent-traversal <code>source</code> path</dt>
+      <dd>Setting the marketplace entry <code>source</code> outside the repository (such as <code>../outside</code> or <code>./../x</code>) causes <code>claude plugin validate --strict .</code> to exit with <code>Validation failed</code>.</dd>
+      <dt>Mismatched entry name</dt>
+      <dd>If the entry <code>name</code> in <code>.claude-plugin/marketplace.json</code> diverges from the plugin manifest, strict validation rejects the configuration.</dd>
+      <dt>Missing <code>ICON_MISSING</code> directory profile asset</dt>
+      <dd><code>claude plugin validate --strict .</code> emits a directory-profile warning (<code>ICON_MISSING</code>) while still passing; icon packaging is deferred to directory submission.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h3>Why Built This Way</h3>
+    <ul>
+      <li><strong>Ship specification documents at the repository root &rarr; Root-level spec files bloat the copied plugin cache during installation &rarr; Move specs into <code>docs/</code> (<code>docs/deckspec_spec.md</code>) so the installed plugin copy stays lean.</strong></li>
+      <li><strong>Point <code>marketplace.json</code> <code>source</code> to a relative parent or external path (<code>../outside</code>, <code>./../x</code>) &rarr; Fails strict plugin validation and breaks self-contained GitHub installs &rarr; Bind <code>repo-root = plugin-root = marketplace-root</code> with a single <code>"./"</code> entry.</strong></li>
+      <li><strong>Leave stale <code>ppt-mcp</code> references in <code>PRIVACY.md</code>/<code>NOTICE</code> or skip isolated install tests &rarr; Misleads users about network/MCP dependencies and misses cache layout regressions &rarr; Strip <code>ppt-mcp</code> from compliance docs and gate releases on an isolated <code>CLAUDE_CONFIG_DIR</code> install checking <code>SKILL.md</code> and 12 <code>thumb.png</code> files.</strong></li>
+    </ul>
+  </section>
+</article>

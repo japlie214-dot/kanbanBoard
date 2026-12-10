@@ -1,0 +1,154 @@
+<article>
+  <section>
+    <h2>Lead Invariant</h2>
+    <p><code>skills/deckspec/library/</code> is the single curated source of truth for 12 self-contained HTML look specimens and 3 storylines, where every look ships with a 7-slide <code>sample-deck.html</code>, a qualitative <code>character.md</code>, a <code>thumb.png</code> contact sheet, and an entry in <code>library/index.md</code> verified by <code>scripts/check-library.py</code>.</p>
+    <p>Design measurements and CSS rules live exclusively inside <code>sample-deck.html</code> specimens; skill and library markdown files contain zero <code>px</code>/<code>pt</code> measurements or builder <code>THEME</code> overrides so builders remain decoupled.</p>
+  </section>
+
+  <section>
+    <h2>Library Layout &amp; Index Tag Schema</h2>
+    <p><code>skills/deckspec/library/index.md</code> indexes all 12 looks and 3 storylines using structured discovery tags:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Asset Type</th>
+          <th>Location</th>
+          <th>Required Files</th>
+          <th>Index Tag Schema (<code>library/index.md</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Looks (12)</td>
+          <td><code>skills/deckspec/library/looks/&lt;id&gt;/</code></td>
+          <td><code>sample-deck.html</code>, <code>character.md</code>, <code>thumb.png</code></td>
+          <td><code>mood</code>, <code>density</code>, <code>audience</code>, <code>occasions</code></td>
+        </tr>
+        <tr>
+          <td>Storylines (3)</td>
+          <td><code>skills/deckspec/library/storylines/&lt;name&gt;.md</code></td>
+          <td>Markdown storyline example</td>
+          <td><code>shape</code>, <code>density</code>, <code>audience</code>, <code>occasions</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <dl>
+      <dt>Initial 5 Looks (<code>design-samples/T001</code>)</dt>
+      <dd><code>consulting-slate</code>, <code>editorial-ink</code>, <code>swiss-grid</code>, <code>obsidian-keynote</code> (titles widened to <code>1560px</code> to prevent single-word second lines), and <code>warm-studio</code>. Originally authored under <code>skills/deckspec/looks/</code> with <code>style.md</code>, then migrated into <code>skills/deckspec/library/looks/</code> with <code>style.md</code> replaced by <code>character.md</code>.</dd>
+      <dt>Expansion 7 Looks (<code>library-breadth/T001</code>)</dt>
+      <dd><code>signal-pitch</code>, <code>ledger</code>, <code>chartroom</code>, <code>field-guide</code>, <code>town-hall</code>, <code>lab-notes</code>, and <code>gallery-mono</code>, covering sales pitch, investor update, data report, training, all-hands, research readout, creative portfolio, and product launch occasions.</dd>
+      <dt>3 Storylines (<code>sample-library/T001</code>)</dt>
+      <dd><code>architecture-review.md</code>, <code>board-qbr.md</code>, and <code>launch-keynote.md</code>.</dd>
+      <dt>Curation Standard (<code>skills/deckspec/references/curation.md</code>)</dt>
+      <dd>An 18-line standard defining what earns a place (excellent, distinct, coherent, real occasion, honest, clean to share), what each sample ships with, and pruning criteria.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Specimen HTML Contracts (<code>sample-deck.html</code>)</h2>
+    <p>Every look specimen is a standalone, offline-safe HTML document that serves as visual inspiration without executable code or external dependencies:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Property</th>
+          <th>Contract / Bound</th>
+          <th>Verification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Slide count &amp; canvas</td>
+          <td>Exactly <code>7</code> slides per deck at <code>1920&times;1080</code> (<code>class="slide..."</code>)</td>
+          <td><code>grep -c 'class="slide' $f</code> returns <code>7</code></td>
+        </tr>
+        <tr>
+          <td>Core slide archetypes</td>
+          <td>Cover, chart insight, comparison, 2&times;2, timeline, hero number, closing</td>
+          <td>Visual inspection of full &amp; contact-sheet renders</td>
+        </tr>
+        <tr>
+          <td>Assets &amp; scripting</td>
+          <td>Inline CSS, inline SVG charts, fictional data, zero <code>&lt;script&gt;</code>, zero <code>http://</code> or <code>https://</code> URLs</td>
+          <td><code>grep -nE '&lt;script|https?://' $f</code> returns 0 hits</td>
+        </tr>
+        <tr>
+          <td>Typography scale</td>
+          <td>Body <code>&gt;= 28px</code>, caption <code>&gt;= 20px</code>, titles <code>48&ndash;56px</code> (<code>1px = 0.5pt</code>); no rule under <code>20px</code></td>
+          <td><code>grep -nE 'font-size:\s*1?[0-9]px' $f</code> returns 0 hits</td>
+        </tr>
+        <tr>
+          <td>Font stacks</td>
+          <td><code>Calibri</code> / <code>Carlito</code>, <code>Cambria</code> / <code>Caladea</code>, <code>Arial</code> / <code>Arimo</code>, <code>Courier New</code> / <code>Cousine</code></td>
+          <td>Metric-compatible pairs across <code>/slides</code>, <code>/pptx</code>, and PowerPoint</td>
+        </tr>
+        <tr>
+          <td>Title style</td>
+          <td>Full-sentence action titles without trailing periods</td>
+          <td>Editorial &amp; visual review</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Tooling &amp; Execution Flow</h2>
+    <p>Three scripts in <code>scripts/</code> render contact sheets, validate library integrity, and publish the human-browsable gallery:</p>
+    <ol>
+      <li><strong>Render thumbnails (<code>scripts/render-thumbs.ps1</code>):</strong> Auto-detects Edge or Chrome (overridable via <code>-Browser &lt;path&gt;</code>) and renders each look's <code>sample-deck.html</code> into <code>thumb.png</code>—a 2&times;2 contact sheet of slides <code>s1</code>, <code>s2</code>, <code>s3</code>, and <code>s5</code> at <code>1280&times;720</code>. Passing <code>-Full</code> writes half-scale review renders. Each shot launches with a fresh <code>--user-data-dir</code> profile, a <code>60s</code> timeout, and targeted cleanup that stops only processes whose command line contains that profile path.</li>
+      <li><strong>Validate completeness (<code>scripts/check-library.py</code>):</strong> Audits <code>skills/deckspec/library</code> (or an explicit library path argument, such as a project-local <code>.deckspec/library</code>) to verify index parity and required files (<code>sample-deck.html</code>, <code>character.md</code>, <code>thumb.png</code>). On the built-in library it prints <code>12 looks, 3 storylines, 0 problem(s)</code> and exits <code>0</code>.</li>
+      <li><strong>Build gallery (<code>scripts/build-gallery.py</code>):</strong> Compiles the 12 indexed looks into <code>gallery.html</code> at the repository root, printing <code>gallery.html: 12 looks</code> and emitting <code>12</code> <code>&lt;article&gt;</code> blocks.</li>
+    </ol>
+    <pre><code>powershell -File scripts/render-thumbs.ps1
+python -X utf8 scripts/check-library.py
+python -X utf8 scripts/build-gallery.py</code></pre>
+  </section>
+
+  <section>
+    <h2>Failure Modes &amp; Verification Gates</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Command / Condition</th>
+          <th>Failure Mode / Negative Test</th>
+          <th>Observed Exit &amp; Output</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>scripts/render-thumbs.ps1 -Browser C:\nope.exe</code></td>
+          <td>Invalid or missing browser binary path</td>
+          <td>Exits <code>1</code> with <code>No Edge or Chrome found ...</code></td>
+        </tr>
+        <tr>
+          <td><code>scripts/check-library.py</code></td>
+          <td>Unindexed look folder (e.g. <code>looks/planted</code>)</td>
+          <td>Exits <code>1</code> with <code>look planted: folder not in index.md</code></td>
+        </tr>
+        <tr>
+          <td><code>scripts/check-library.py</code></td>
+          <td>Missing <code>character.md</code> or <code>thumb.png</code></td>
+          <td>Exits <code>1</code> naming the missing file</td>
+        </tr>
+        <tr>
+          <td>Specimen CSS hygiene grep</td>
+          <td>Planted <code>18px</code> rule in scratch <code>sample-deck.html</code></td>
+          <td><code>grep</code> catches 2 hits (<code>font-size:&bsol;s*1?[0-9]px</code>)</td>
+        </tr>
+        <tr>
+          <td>Skill markdown hygiene grep</td>
+          <td><code>px</code>/<code>pt</code>, <code>THEME</code>, or removed file refs in <code>skills/deckspec/**/*.md</code></td>
+          <td>Scoped grep must return <code>CLEAN</code>; <code>claude plugin validate --strict .</code> exits <code>0</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h3>Why Built This Way</h3>
+    <ul>
+      <li><strong>Office-only font stacks &rarr; Inconsistent browser rendering breaks text fit across <code>/slides</code>, <code>/pptx</code>, and PowerPoint &rarr; Pair every Office font with its metric-compatible web font (<code>Calibri</code>/<code>Carlito</code>, <code>Cambria</code>/<code>Caladea</code>, <code>Arial</code>/<code>Arimo</code>, <code>Courier New</code>/<code>Cousine</code>).</strong></li>
+      <li><strong>Shared <code>--user-data-dir</code> or global process kill in <code>render-thumbs.ps1</code> &rarr; Second headless Edge launch hangs on a lingering process or terminates the user's browser &rarr; Allocate a fresh profile directory per shot with a <code>60s</code> deadline and stop only processes matching that profile path.</strong></li>
+      <li><strong>Keeping <code>px</code>/<code>pt</code> specs and <code>THEME</code> objects in <code>style.md</code> &rarr; Skill instructions override or contradict the active builder &rarr; Replace <code>style.md</code> with qualitative <code>character.md</code> notes and keep concrete CSS/SVG strictly inside <code>sample-deck.html</code>.</strong></li>
+    </ul>
+  </section>
+</article>

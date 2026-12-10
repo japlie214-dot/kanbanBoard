@@ -363,7 +363,7 @@ class TestV510Epics(unittest.TestCase):
                 install_qa_lock.install_antigravity_hook()
 
             saved_cc = json.loads((claude_dir / "settings.json").read_text(encoding="utf-8"))
-            self.assertEqual(saved_cc["permissions"]["allow"], ["Read(*)"])
+            self.assertEqual(saved_cc["permissions"]["allow"], ["Read(*)", "mcp__plugin_kanban-board_kanban__kanban_qa"])
             for rule in install_qa_lock.CLAUDE_DENY_RULES:
                 self.assertIn(rule, saved_cc["permissions"]["deny"])
 

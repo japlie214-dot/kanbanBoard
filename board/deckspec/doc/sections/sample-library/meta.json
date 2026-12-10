@@ -1,0 +1,16 @@
+{
+  "slug": "sample-library",
+  "title": "Curated Sample Library & Tooling",
+  "summary": "Maintains 12 self-contained HTML look specimens, 3 storylines, the curation standard, and the Python/PowerShell scripts that validate, render, and publish the gallery.",
+  "parent_section": "Library",
+  "source_tickets": [
+    "deckspec/design-samples/T001",
+    "deckspec/design-samples/T002",
+    "deckspec/library-breadth/T001",
+    "deckspec/sample-library/T001"
+  ],
+  "tell_version": "V0.4.0",
+  "tell_updated_at": "2026-12-10T02:44:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

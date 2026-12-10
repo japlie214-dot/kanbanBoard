@@ -1,0 +1,13 @@
+{
+  "slug": "user-libraries",
+  "title": "User Libraries & Save-as-Inspiration",
+  "summary": "Project-local libraries extend the built-in index with looks, storylines, and brand files; recommendations identify their source, and owned decks can be captured as inspiration.",
+  "parent_section": "Library",
+  "source_tickets": [
+    "deckspec/own-library/T001"
+  ],
+  "tell_version": "V0.4.0",
+  "tell_updated_at": "2026-12-10T02:44:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

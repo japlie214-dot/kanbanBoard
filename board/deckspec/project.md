@@ -1,3 +1,8 @@
+---
+version: V0.4.0
+version_updated_at: 2026-12-10T02:40:38Z
+---
+
 # deckspec
 
 **Repo:** `C:\Projects\deckspec` -> `https://github.com/japlie214-dot/deckspec` (repo root = plugin root = marketplace root)

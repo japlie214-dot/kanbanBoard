@@ -1,0 +1,78 @@
+<article>
+  <p><strong>Lead invariant:</strong> <code>skills/deckspec/SKILL.md</code> (&le; 120 lines) acts as a builder-agnostic inspiration layer beside <code>/slides</code> or <code>/pptx</code>: it never overrides builder mechanics or prescribes <code>px</code>/<code>pt</code> measurements, and it defers anti-pattern review (<code>references/tells.md</code>) strictly to the final step.</p>
+
+  <h2>5-Step Skill Flow</h2>
+  <p>Loaded after the active builder skill, <code>SKILL.md</code> drives deck creation through five sequential steps, each ending on a checkable <strong>Done when</strong> criterion:</p>
+  <ol>
+    <li><strong>Builder:</strong> Identify and defer to the active builder (<code>/slides</code> or <code>/pptx</code>) so all layout, sizing, and theme mechanics remain owned by the builder. <em>Done when</em> the builder context is active without overrides.</li>
+    <li><strong>Storyline:</strong> Plan the narrative arc and action titles (claims, not topics) using <code>references/storyline/template.md</code>, <code>references/storyline/title-rewrites.md</code>, and <code>references/storyline/evidence.md</code>, writing <code>deck/storyline.md</code>. <em>Done when</em> the storyline titles land as a coherent argument.</li>
+    <li><strong>Direction / Recommend:</strong> Browse both the built-in <code>skills/deckspec/library/index.md</code> and any project-local <code>.deckspec/library/index.md</code>, present a <strong>best fit</strong> plus a <strong>deliberate contrast</strong> with thumbnails and one-line reasons, and capture intent in <code>deck/brief.md</code>. <em>Done when</em> a direction is selected and the brief is written.</li>
+    <li><strong>Build:</strong> Draw inspiration from the chosen sample's <code>character.md</code> and specimen deck in the builder's own way, guided by <code>references/principles.md</code> without treating the sample as a rigid template. <em>Done when</em> the builder produces the deck.</li>
+    <li><strong>Review:</strong> Read <code>references/tells.md</code> only now and self-review the finished deck against its positive-move pairings. <em>Done when</em> every identified tell is resolved.</li>
+  </ol>
+
+  <h2>Recommendation Contract</h2>
+  <dl>
+    <dt>Dual-Library Discovery</dt>
+    <dd>Search both <code>skills/deckspec/library/index.md</code> (built-in) and <code>.deckspec/library/index.md</code> (project/team). Every recommendation must state which library the sample comes from.</dd>
+    <dt>Index Tagging Schema</dt>
+    <dd>Look samples are indexed by <code>mood</code>, <code>density</code>, <code>audience</code>, and <code>occasions</code>; storyline samples are indexed by <code>shape</code>, <code>density</code>, <code>audience</code>, and <code>occasions</code>.</dd>
+    <dt>Best Fit + Deliberate Contrast</dt>
+    <dd>Present two options—a primary fit and a deliberate contrast—each accompanied by its <code>thumb.png</code> contact sheet and a one-line reason tied to the audience and occasion.</dd>
+    <dt>No-Fit Fallback</dt>
+    <dd>When no sample fits directly, state so plainly, name the nearest sample, and specify what to borrow from it.</dd>
+  </dl>
+
+  <h2>Reference Kit &amp; Philosophy-Over-Prescription Shift</h2>
+  <p>In <code>deckspec/enhancer-skill/T002</code> and <code>deckspec/sample-library/T001</code>, prescriptive builder rules and pixel/point specs were removed in favor of lightweight taste references and tagged library samples:</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Removed Prescriptive File</th>
+        <th>Replacement / Current Location</th>
+        <th>Role in Workflow</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>references/builders.md</code>, <code>sizes.md</code>, <code>layouts.md</code>, <code>craft.md</code></td>
+        <td><code>references/principles.md</code></td>
+        <td>Teaches design philosophy without overriding builder mechanics or specifying <code>px</code>/<code>pt</code> sizes.</td>
+      </tr>
+      <tr>
+        <td><code>references/storyline/visual-picker.md</code></td>
+        <td><code>references/storyline/evidence.md</code></td>
+        <td>Guides evidence selection for claims during Step 2 (Storyline).</td>
+      </tr>
+      <tr>
+        <td><code>looks/*/style.md</code></td>
+        <td><code>looks/*/character.md</code> (in <code>library/</code>)</td>
+        <td>Describes a sample's visual character and intent rather than <code>THEME</code> objects or grid specs.</td>
+      </tr>
+      <tr>
+        <td><code>references/storyline/examples.md</code></td>
+        <td><code>library/storylines/{architecture-review,board-qbr,launch-keynote}.md</code></td>
+        <td>Curated storyline specimens browsed via <code>library/index.md</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>Supporting files remaining under <code>skills/deckspec/</code>: <code>references/brief.md</code>, <code>references/tells.md</code>, <code>references/storyline/template.md</code>, <code>references/storyline/title-rewrites.md</code>, and <code>brands/template.md</code>.</p>
+
+  <h2>Failure Bounds &amp; Hygiene Verification</h2>
+  <p>Skill markdown is constrained by three automated checks:</p>
+  <ul>
+    <li><strong>Line budget &amp; pointer integrity:</strong> <code>SKILL.md</code> must stay &le; 120 lines (58 lines in T001; 62 lines after sample-library T001) and every relative <code>references/</code> or <code>library/</code> pointer in <code>SKILL.md</code> and <code>references/*.md</code> must resolve to an existing file.</li>
+    <li><strong>Zero measurements or overrides:</strong> Scoped grep across <code>skills/deckspec/**/*.md</code> rejects any <code>px</code>/<code>pt</code> numbers, <code>THEME</code> references, <code>asks for</code> builder overrides, or references to removed files (<code>builders.md</code>, <code>layouts.md</code>, <code>sizes.md</code>, <code>style.md</code>, <code>craft.md</code>, <code>visual-picker</code>).</li>
+    <li><strong>Library consistency:</strong> <code>scripts/check-library.py</code> exits <code>0</code> when all indexed looks and storylines resolve cleanly, and exits <code>1</code> on unindexed look folders or missing <code>character.md</code> files.</li>
+  </ul>
+  <pre><code>claude plugin validate --strict .
+python -X utf8 scripts/check-library.py
+grep -rnE '[0-9]+ ?(px|pt)\b|THEME|builders\.md|layouts\.md|sizes\.md|style\.md' --include=*.md skills/deckspec || echo CLEAN</code></pre>
+
+  <h3>Why Built This Way</h3>
+  <ul>
+    <li><strong>Load anti-patterns at generation start &rarr; Naming banned patterns primes the model to reproduce them &rarr; Defer reading <code>references/tells.md</code> strictly to Step 5 (Review) and pair every tell with a positive move.</strong></li>
+    <li><strong>Encode <code>px</code>/<code>pt</code> measurements and <code>THEME</code> overrides in skill markdown &rarr; Brittle rules break when builders evolve and flatten decks into uniform templates &rarr; Drop <code>builders.md</code>, <code>sizes.md</code>, <code>layouts.md</code>, <code>craft.md</code>, and <code>style.md</code> in favor of <code>principles.md</code> and <code>character.md</code>.</strong></li>
+    <li><strong>Inline all guidance in <code>SKILL.md</code> or dump the full catalog &rarr; Bloated prompts crowd out builder instructions and produce ungrounded picks &rarr; Cap <code>SKILL.md</code> at &le; 120 lines with <code>Done when</code> gates and require a best-fit plus contrast recommendation with one-line reasons.</strong></li>
+  </ul>
+</article>

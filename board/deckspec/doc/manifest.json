@@ -1,0 +1,108 @@
+{
+  "project": "deckspec",
+  "version": "V0.4.0",
+  "updated_at": "2026-12-10T02:44:12Z",
+  "sections": [
+    {
+      "slug": "skill-workflow",
+      "title": "Skill & Recommendation Workflow",
+      "summary": "Defines the builder-agnostic 5-step deckspec skill flow that plans storylines, recommends curated samples with reasons, and self-reviews against tells.",
+      "parent_section": "Runtime",
+      "order": 0,
+      "tell_version": "V0.4.0",
+      "tell_updated_at": "2026-12-10T02:44:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "deckspec/enhancer-skill/T001",
+        "deckspec/enhancer-skill/T002",
+        "deckspec/sample-library/T001"
+      ]
+    },
+    {
+      "slug": "sample-library",
+      "title": "Curated Sample Library & Tooling",
+      "summary": "Maintains 12 self-contained HTML look specimens, 3 storylines, the curation standard, and the Python/PowerShell scripts that validate, render, and publish the gallery.",
+      "parent_section": "Library",
+      "order": 1,
+      "tell_version": "V0.4.0",
+      "tell_updated_at": "2026-12-10T02:44:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "deckspec/design-samples/T001",
+        "deckspec/design-samples/T002",
+        "deckspec/library-breadth/T001",
+        "deckspec/sample-library/T001"
+      ]
+    },
+    {
+      "slug": "user-libraries",
+      "title": "User Libraries & Save-as-Inspiration",
+      "summary": "Project-local libraries extend the built-in index with looks, storylines, and brand files; recommendations identify their source, and owned decks can be captured as inspiration.",
+      "parent_section": "Library",
+      "order": 2,
+      "tell_version": "V0.4.0",
+      "tell_updated_at": "2026-12-10T02:44:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "deckspec/own-library/T001"
+      ]
+    },
+    {
+      "slug": "evals-verification",
+      "title": "Eval Suite & Verification Gates",
+      "summary": "Verifies skill triggering, recommendation quality, library integrity, and markdown hygiene through eval cases, scaffold fixtures, and CLI checks.",
+      "parent_section": "Quality",
+      "order": 3,
+      "tell_version": "V0.4.0",
+      "tell_updated_at": "2026-12-10T02:44:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "deckspec/evals/T001",
+        "deckspec/own-library/T001",
+        "deckspec/sample-library/T001"
+      ]
+    },
+    {
+      "slug": "plugin-marketplace",
+      "title": "Plugin Packaging & Marketplace",
+      "summary": "Packages deckspec as a self-hosted Claude Code plugin marketplace with synchronized manifests, install commands, and compliance documentation.",
+      "parent_section": "Distribution",
+      "order": 4,
+      "tell_version": "V0.4.0",
+      "tell_updated_at": "2026-12-10T02:44:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "deckspec/plugin-scaffold/T001",
+        "deckspec/marketplace/T001"
+      ]
+    },
+    {
+      "slug": "glossary",
+      "title": "Domain Glossary",
+      "summary": "Canonical definitions for deckspec vocabulary shared across the skill, curated library, and eval suite.",
+      "parent_section": "Reference",
+      "order": 5,
+      "tell_version": "V0.4.0",
+      "tell_updated_at": "2026-12-10T02:44:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "deckspec/enhancer-skill/T001",
+        "deckspec/enhancer-skill/T002",
+        "deckspec/sample-library/T001",
+        "deckspec/own-library/T001"
+      ]
+    }
+  ]
+}

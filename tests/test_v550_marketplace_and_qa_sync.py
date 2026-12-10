@@ -186,6 +186,39 @@ class DenyRuleTests(unittest.TestCase):
         self.assertIn("Edit(**/kanbanBoard/board/**)", deny)
         self.assertFalse([r for r in deny if r.startswith("Write(")])
 
+    def test_allow_rule_is_exact_kanban_qa_only(self):
+        # Exactly the QA tool: no wildcard and no other kanban tool skips auto mode's check.
+        self.assertEqual(install_qa_lock.CLAUDE_ALLOW_RULES,
+                         ["mcp__plugin_kanban-board_kanban__kanban_qa"])
+
+    def test_allow_rule_merged_once_and_existing_entries_kept(self):
+        rule = "mcp__plugin_kanban-board_kanban__kanban_qa"
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            (home / ".claude").mkdir()
+            settings = home / ".claude" / "settings.json"
+            settings.write_text(json.dumps({"model": "x", "permissions": {
+                "allow": ["Bash(git status)"], "deny": ["Bash(rm:*)"]}}), encoding="utf-8")
+            with mock.patch.object(Path, "home", return_value=home):
+                install_qa_lock.install_claude_permissions_deny()
+                install_qa_lock.install_claude_permissions_deny()
+            data = json.loads(settings.read_text(encoding="utf-8"))
+        perms = data["permissions"]
+        self.assertEqual(perms["allow"], ["Bash(git status)", rule])
+        self.assertIn("Bash(rm:*)", perms["deny"])
+        self.assertEqual(data["model"], "x")
+
+    def test_allow_rule_added_when_settings_has_no_permissions(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            (home / ".claude").mkdir()
+            settings = home / ".claude" / "settings.json"
+            settings.write_text("{}", encoding="utf-8")
+            with mock.patch.object(Path, "home", return_value=home):
+                install_qa_lock.install_claude_permissions_deny()
+            perms = json.loads(settings.read_text(encoding="utf-8"))["permissions"]
+        self.assertEqual(perms["allow"], ["mcp__plugin_kanban-board_kanban__kanban_qa"])
+
 
 class MarketplaceTests(unittest.TestCase):
     def test_marketplace_pins_plugin_to_matching_github_release_tag(self):

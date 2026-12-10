@@ -113,6 +113,12 @@ STALE_CLAUDE_DENY_RULES = {
     "Write(**/.kanban/board/**)",
 }
 
+# Exact tool name only: lets kb-qa's kanban_qa calls skip auto mode's safety check.
+# The guard hook still limits the tool to kb-qa, and the server still checks the passkey.
+CLAUDE_ALLOW_RULES = [
+    "mcp__plugin_kanban-board_kanban__kanban_qa",
+]
+
 
 def install_antigravity_hook():
     hooks_path = Path.home() / ".gemini" / "config" / "hooks.json"
@@ -179,9 +185,13 @@ def install_claude_permissions_deny():
         deny = []
     merged = [r for r in dict.fromkeys([*deny, *CLAUDE_DENY_RULES]) if r not in STALE_CLAUDE_DENY_RULES]
     perms["deny"] = merged
+    allow = perms.get("allow")
+    if not isinstance(allow, list):
+        allow = []
+    perms["allow"] = list(dict.fromkeys([*allow, *CLAUDE_ALLOW_RULES]))
     settings["permissions"] = perms
     settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"[OK] Synced {len(CLAUDE_DENY_RULES)} native permissions.deny rules into: {settings_path}")
+    print(f"[OK] Synced {len(CLAUDE_DENY_RULES)} native permissions.deny rules and {len(CLAUDE_ALLOW_RULES)} allow rule into: {settings_path}")
 
 
 def install_git_hook(target_repo: Path):

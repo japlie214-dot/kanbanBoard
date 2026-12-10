@@ -1,0 +1,16 @@
+{
+  "slug": "glossary",
+  "title": "Domain Glossary",
+  "summary": "Canonical definitions for deckspec vocabulary shared across the skill, curated library, and eval suite.",
+  "parent_section": "Reference",
+  "source_tickets": [
+    "deckspec/enhancer-skill/T001",
+    "deckspec/enhancer-skill/T002",
+    "deckspec/sample-library/T001",
+    "deckspec/own-library/T001"
+  ],
+  "tell_version": "V0.4.0",
+  "tell_updated_at": "2026-12-10T02:44:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

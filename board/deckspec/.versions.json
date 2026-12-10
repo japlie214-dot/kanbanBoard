@@ -1,0 +1,28 @@
+{
+  "project": "deckspec",
+  "version": "V0.4.0",
+  "version_updated_at": "2026-12-10T02:40:38Z",
+  "history": [
+    {
+      "version": "V0.4.0",
+      "previous_version": "V0.0.0",
+      "bumped_at": "2026-12-10T02:40:38Z",
+      "bumped_by": "claude-main",
+      "note": "Library (12 looks, 3 storylines), curation standard, gallery, project libraries and save-as-inspiration, repo as marketplace. Directory submission dropped; PowerPoint polish parked.",
+      "tickets": [
+        "deckspec/design-samples/T001",
+        "deckspec/design-samples/T002",
+        "deckspec/enhancer-skill/T001",
+        "deckspec/enhancer-skill/T002",
+        "deckspec/evals/T001",
+        "deckspec/library-breadth/T001",
+        "deckspec/marketplace/T001",
+        "deckspec/own-library/T001",
+        "deckspec/plugin-scaffold/T001",
+        "deckspec/sample-library/T001"
+      ],
+      "ticket_count": 10
+    }
+  ],
+  "last_nudge": null
+}

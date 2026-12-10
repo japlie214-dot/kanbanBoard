@@ -1,0 +1,15 @@
+{
+  "slug": "skill-workflow",
+  "title": "Skill & Recommendation Workflow",
+  "summary": "Defines the builder-agnostic 5-step deckspec skill flow that plans storylines, recommends curated samples with reasons, and self-reviews against tells.",
+  "parent_section": "Runtime",
+  "source_tickets": [
+    "deckspec/enhancer-skill/T001",
+    "deckspec/enhancer-skill/T002",
+    "deckspec/sample-library/T001"
+  ],
+  "tell_version": "V0.4.0",
+  "tell_updated_at": "2026-12-10T02:44:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

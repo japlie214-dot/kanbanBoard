@@ -102,7 +102,9 @@ Install from the GitHub marketplace. Each plugin version is pinned to a release 
 Update later with `/plugin marketplace update kanbanboard`.
 
 Then, once, in your own terminal (not through an agent), set up QA isolation: the signing secret,
-the `kb-qa` passkey, and the `permissions.deny` rules:
+the `kb-qa` passkey, the `permissions.deny` rules, and one `permissions.allow` rule for the exact
+`mcp__plugin_kanban-board_kanban__kanban_qa` tool (so auto mode's safety check doesn't block `kb-qa`
+from certifying; the guard hook still lets only `kb-qa` call it, and the server still checks the passkey):
 ```powershell
 python C:\Projects\kanbanBoard\scripts\install_qa_lock.py
 ```
