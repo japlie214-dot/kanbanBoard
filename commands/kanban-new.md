@@ -1,3 +1,7 @@
+---
+description: "Create a new kanban ticket"
+---
+
 # /kanban-new — Create a new kanban ticket
 
 Create a properly structured kanban ticket in `backlog` with Todo Tree DAG template and living documentation integration.

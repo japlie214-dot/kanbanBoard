@@ -1,0 +1,67 @@
+<div class="sd-frame" data-sd-theme="light">
+  <div class="sd-toolbar">
+    <span>stack-diagram · v0.6.0 Two-Stage Security Pipeline</span>
+    <button type="button" class="hw-btn sd-theme-toggle">Dark Graph</button>
+  </div>
+<svg class="sd-svg" viewBox="0 0 924 322" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="v0.6.0 Two-Stage Security Pipeline">
+<defs>
+<marker id="sd-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="var(--sd-edge-teal, #0F766E)"/></marker>
+<marker id="sd-arr-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="var(--sd-edge-vio, #6D28D9)"/></marker>
+<marker id="sd-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="var(--sd-edge-amb, #D97706)"/></marker>
+</defs>
+<rect x="0" y="0" width="924" height="322" fill="var(--sd-bg, #F8FAFC)"/>
+<rect x="20" y="22" width="240" height="278" rx="10" fill="var(--sd-group-bg, #EFF3F8)" stroke="var(--sd-group-stroke, #1E293B)" stroke-width="1.6"/>
+<text x="34" y="44" fill="var(--sd-lbl-harness, #334155)" font-family="monospace" font-size="11" font-weight="800">ISOLATED TOOLCHAIN (~/.SKILLDECK/TOOLS/)</text>
+<rect x="34" y="56" width="212" height="62" rx="8" fill="var(--sd-node-bg, #FFFFFF)" stroke="var(--sd-node-stroke, #334155)" stroke-width="1.2"/>
+<rect x="44" y="68" width="38" height="38" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<g transform="translate(44,68)"><rect x="10" y="10" width="18" height="18" rx="4" fill="#334155"/><circle cx="19" cy="19" r="4" fill="#FFFFFF"/></g>
+<text x="92" y="84" fill="var(--sd-title, #0F172A)" font-family="sans-serif" font-size="12.5" font-weight="700">SkillSpector</text>
+<text x="92" y="101" fill="var(--sd-sub, #475569)" font-family="monospace" font-size="9.5">Python 3.13 via uv</text>
+<rect x="34" y="132" width="212" height="62" rx="8" fill="var(--sd-node-bg, #FFFFFF)" stroke="var(--sd-node-stroke, #334155)" stroke-width="1.2"/>
+<rect x="44" y="144" width="38" height="38" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<g transform="translate(44,144)"><rect x="10" y="10" width="18" height="18" rx="4" fill="#334155"/><circle cx="19" cy="19" r="4" fill="#FFFFFF"/></g>
+<text x="92" y="160" fill="var(--sd-title, #0F172A)" font-family="sans-serif" font-size="12.5" font-weight="700">Trivy</text>
+<text x="92" y="177" fill="var(--sd-sub, #475569)" font-family="monospace" font-size="9.5">trivy.exe binary</text>
+<rect x="34" y="208" width="212" height="62" rx="8" fill="var(--sd-node-bg, #FFFFFF)" stroke="var(--sd-node-stroke, #334155)" stroke-width="1.2"/>
+<rect x="44" y="220" width="38" height="38" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<g transform="translate(44,220)"><rect x="10" y="10" width="18" height="18" rx="4" fill="#334155"/><circle cx="19" cy="19" r="4" fill="#FFFFFF"/></g>
+<text x="92" y="236" fill="var(--sd-title, #0F172A)" font-family="sans-serif" font-size="12.5" font-weight="700">Opengrep</text>
+<text x="92" y="253" fill="var(--sd-sub, #475569)" font-family="monospace" font-size="9.5">opengrep.exe + AikidoSec + hooks_rules.yaml</text>
+<rect x="342" y="22" width="240" height="278" rx="10" fill="var(--sd-group-bg, #EFF3F8)" stroke="var(--sd-group-stroke, #1E293B)" stroke-width="1.6"/>
+<text x="356" y="44" fill="var(--sd-lbl-harness, #334155)" font-family="monospace" font-size="11" font-weight="800">STAGE 1: DETERMINISTIC SARIF</text>
+<rect x="356" y="56" width="212" height="62" rx="8" fill="var(--sd-node-bg, #FFFFFF)" stroke="var(--sd-node-stroke, #334155)" stroke-width="1.2"/>
+<rect x="366" y="68" width="38" height="38" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<g transform="translate(366,68)"><rect x="10" y="10" width="18" height="18" rx="4" fill="#334155"/><circle cx="19" cy="19" r="4" fill="#FFFFFF"/></g>
+<text x="414" y="84" fill="var(--sd-title, #0F172A)" font-family="sans-serif" font-size="12.5" font-weight="700">SARIF 2.1.0 Normalizer</text>
+<text x="414" y="101" fill="var(--sd-sub, #475569)" font-family="monospace" font-size="9.5">Group by (file_path, start_line, category)</text>
+<rect x="356" y="132" width="212" height="62" rx="8" fill="var(--sd-node-bg, #FFFFFF)" stroke="var(--sd-node-stroke, #334155)" stroke-width="1.2"/>
+<rect x="366" y="144" width="38" height="38" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<g transform="translate(366,144)"><rect x="10" y="10" width="18" height="18" rx="4" fill="#334155"/><circle cx="19" cy="19" r="4" fill="#FFFFFF"/></g>
+<text x="414" y="160" fill="var(--sd-title, #0F172A)" font-family="sans-serif" font-size="12.5" font-weight="700">Smart Pipeline Router</text>
+<text x="414" y="177" fill="var(--sd-sub, #475569)" font-family="monospace" font-size="9.5">crates/skilldeck-sync/src/pipeline.rs</text>
+<rect x="664" y="22" width="240" height="278" rx="10" fill="var(--sd-group-bg, #EFF3F8)" stroke="var(--sd-group-stroke, #1E293B)" stroke-width="1.6"/>
+<text x="678" y="44" fill="var(--sd-lbl-harness, #334155)" font-family="monospace" font-size="11" font-weight="800">STAGE 2: LLM REVIEW BRIDGE</text>
+<rect x="678" y="56" width="212" height="62" rx="8" fill="var(--sd-node-bg, #FFFFFF)" stroke="var(--sd-node-stroke, #334155)" stroke-width="1.2"/>
+<rect x="688" y="68" width="38" height="38" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<g transform="translate(688,68)"><rect x="10" y="10" width="18" height="18" rx="4" fill="#334155"/><circle cx="19" cy="19" r="4" fill="#FFFFFF"/></g>
+<text x="736" y="84" fill="var(--sd-title, #0F172A)" font-family="sans-serif" font-size="12.5" font-weight="700">API Mode</text>
+<text x="736" y="101" fill="var(--sd-sub, #475569)" font-family="monospace" font-size="9.5">Native SkillSpector API</text>
+<rect x="678" y="132" width="212" height="62" rx="8" fill="var(--sd-node-bg, #FFFFFF)" stroke="var(--sd-node-stroke, #334155)" stroke-width="1.2"/>
+<rect x="688" y="144" width="38" height="38" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<g transform="translate(688,144)"><rect x="10" y="10" width="18" height="18" rx="4" fill="#334155"/><circle cx="19" cy="19" r="4" fill="#FFFFFF"/></g>
+<text x="736" y="160" fill="var(--sd-title, #0F172A)" font-family="sans-serif" font-size="12.5" font-weight="700">Sanitized CLI Mode</text>
+<text x="736" y="177" fill="var(--sd-sub, #475569)" font-family="monospace" font-size="9.5">cc (claude_cli) | codex/agy (_runner/)</text>
+<path d="M 246 87 H 293 V 87 H 352" fill="none" stroke="var(--sd-edge-teal, #0F766E)" stroke-width="2" marker-end="url(#sd-arr-t)"/>
+<rect x="233" y="78" width="120" height="18" rx="4" fill="var(--sd-pill-amb-bg, #FEF3C7)" stroke="var(--sd-pill-amb-bd, #D97706)" stroke-width="1.2"/><text x="293" y="90" text-anchor="middle" fill="var(--sd-pill-amb-fg, #92400E)" font-family="monospace" font-size="9.5" font-weight="700">OASIS SARIF 2.1.0</text>
+<path d="M 246 163 H 299 V 87 H 352" fill="none" stroke="var(--sd-edge-teal, #0F766E)" stroke-width="2" marker-end="url(#sd-arr-t)"/>
+<rect x="239" y="116" width="120" height="18" rx="4" fill="var(--sd-pill-amb-bg, #FEF3C7)" stroke="var(--sd-pill-amb-bd, #D97706)" stroke-width="1.2"/><text x="299" y="128" text-anchor="middle" fill="var(--sd-pill-amb-fg, #92400E)" font-family="monospace" font-size="9.5" font-weight="700">OASIS SARIF 2.1.0</text>
+<path d="M 246 239 H 305 V 87 H 352" fill="none" stroke="var(--sd-edge-teal, #0F766E)" stroke-width="2" marker-end="url(#sd-arr-t)"/>
+<rect x="245" y="154" width="120" height="18" rx="4" fill="var(--sd-pill-amb-bg, #FEF3C7)" stroke="var(--sd-pill-amb-bd, #D97706)" stroke-width="1.2"/><text x="305" y="166" text-anchor="middle" fill="var(--sd-pill-amb-fg, #92400E)" font-family="monospace" font-size="9.5" font-weight="700">OASIS SARIF 2.1.0</text>
+<path d="M 356 87 H 340 V 163 H 356" fill="none" stroke="var(--sd-edge-teal, #0F766E)" stroke-width="2" marker-end="url(#sd-arr-t)"/>
+<rect x="268" y="116" width="144" height="18" rx="4" fill="var(--sd-pill-amb-bg, #FEF3C7)" stroke="var(--sd-pill-amb-bd, #D97706)" stroke-width="1.2"/><text x="340" y="128" text-anchor="middle" fill="var(--sd-pill-amb-fg, #92400E)" font-family="monospace" font-size="9.5" font-weight="700">Deduplicated findings</text>
+<path d="M 568 163 H 621 V 87 H 674" fill="none" stroke="var(--sd-edge-teal, #0F766E)" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#sd-arr-t)"/>
+<rect x="555" y="116" width="132" height="18" rx="4" fill="var(--sd-pill-amb-bg, #FEF3C7)" stroke="var(--sd-pill-amb-bd, #D97706)" stroke-width="1.2"/><text x="621" y="128" text-anchor="middle" fill="var(--sd-pill-amb-fg, #92400E)" font-family="monospace" font-size="9.5" font-weight="700">Optional LLM triage</text>
+<path d="M 568 163 H 627 V 163 H 674" fill="none" stroke="var(--sd-edge-teal, #0F766E)" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#sd-arr-t)"/>
+<rect x="528" y="154" width="198" height="18" rx="4" fill="var(--sd-pill-amb-bg, #FEF3C7)" stroke="var(--sd-pill-amb-bd, #D97706)" stroke-width="1.2"/><text x="627" y="166" text-anchor="middle" fill="var(--sd-pill-amb-fg, #92400E)" font-family="monospace" font-size="9.5" font-weight="700">Isolated flags + medium effort</text>
+</svg>
+</div>

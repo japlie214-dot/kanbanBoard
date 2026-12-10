@@ -1,0 +1,17 @@
+{
+  "slug": "verification-harness",
+  "title": "Bundle Integrity and Determinism Smoke Harness",
+  "summary": "Zero-dependency Node.js verifier (verify.mjs) validating DOM IDs, bundle markers in farm.html, and 5-day seeded replay determinism in an isolated node:vm realm.",
+  "parent_section": "Verification and Testing",
+  "source_tickets": [
+    "chicken-farm/simulation/T001",
+    "chicken-farm/relay-build/T001",
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-04T01:10:31Z",
+  "show_version": "V1.1.0",
+  "show_updated_at": "2026-12-04T01:53:45Z",
+  "show_subtitle": "Check the sealed box and normalize every twin dome test.",
+  "show_companion_html": "<p><strong>verify.mjs</strong> checks all 22 DOM IDs and bundle markers in both <code>app.html</code> and <code>farm.html</code>, then runs two isolated <code>node:vm</code> realms for 5 seeded days and normalizes snapshots with <code>JSON.parse(JSON.stringify(v))</code> so cross-realm prototypes never cause false mismatches.</p>"
+}

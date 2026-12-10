@@ -1,0 +1,22 @@
+{
+  "project": "snowball",
+  "version": "V0.0.0",
+  "version_updated_at": null,
+  "history": [],
+  "last_nudge": {
+    "cluster_tickets": [
+      "snowball/mcp/T001",
+      "snowball/mcp/T005",
+      "snowball/mcp/T006",
+      "snowball/mcp/T009",
+      "snowball/mcp/T010",
+      "snowball/mcp/T012",
+      "snowball/mcp/T013",
+      "snowball/mcp/T014"
+    ],
+    "cluster_size": 8,
+    "total_pending": 9,
+    "trigger": "cluster",
+    "nudged_at": "2026-12-04T02:18:32Z"
+  }
+}

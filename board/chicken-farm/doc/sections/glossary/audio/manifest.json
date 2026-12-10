@@ -1,0 +1,47 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Rush hour hits! Baker and Sign Painter shout different words."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "First try: loose sticky notes. Everyone invents their own labels."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "A shiny treat rings up wrong! The Inspector halts the cart."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "The fix: one Master Dictionary Card\u2014that's the Domain Glossary."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "Four exact weather words lock daily prices, supplies, and chill."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Three-x Golden Eggs and the forty-five-coin Auto-Feeder stay exact."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Sign Painter, Baker, and Inspector pack into one Henhouse Bundle!"
+    },
+    {
+      "index": 7,
+      "file": null,
+      "text": "Shared glossary terms keep UI, game rules, and tests aligned."
+    }
+  ]
+}

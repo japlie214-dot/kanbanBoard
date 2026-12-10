@@ -1,3 +1,7 @@
+---
+description: "Initialize a new kanban board and project"
+---
+
 # /kanban-init — Initialize a new kanban board and project
 
 Initialize a clean Kanban board, project directory, and initial charters in the current workspace.

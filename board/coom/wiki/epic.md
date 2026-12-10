@@ -1,6 +1,6 @@
 ---
 name: wiki
-state: active
+state: completed
 summary: Milestone for wiki
 repo: .
 ---

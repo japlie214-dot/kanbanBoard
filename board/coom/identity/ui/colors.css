@@ -1,0 +1,39 @@
+:root {
+  /* Graphite Surface Ramp */
+  --bg: #0e0f11;
+  --panel: #141518;
+  --panel-2: #1a1c20;
+  --card: #202227;
+  --card-hover: #262930;
+
+  /* Hairline Borders */
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+
+  /* Text Hierarchy */
+  --text: #ededef;
+  --text-2: #b4b7c0;
+  --text-3: #8e93a0;
+
+  /* Brand & Boss Amber Accent */
+  --accent: #e5a93c;
+  --accent-soft: rgba(229, 169, 60, 0.12);
+  --accent-border: rgba(229, 169, 60, 0.34);
+
+  /* Semantic Status Hues */
+  --ok: #5bb98c;
+  --ok-soft: rgba(91, 185, 140, 0.12);
+  --warn: #e5a93c;
+  --warn-soft: rgba(229, 169, 60, 0.12);
+  --err: #e06c75;
+  --err-soft: rgba(224, 108, 117, 0.13);
+  --info: #5ea8e6;
+  --info-soft: rgba(94, 168, 230, 0.12);
+
+  /* Radii & Motion */
+  --r-panel: 12px;
+  --r-card: 10px;
+  --r-ctrl: 8px;
+  --r-tag: 6px;
+  --ease: 140ms cubic-bezier(0.2, 0, 0, 1);
+}

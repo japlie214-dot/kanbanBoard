@@ -1,0 +1,15 @@
+{
+  "slug": "decisions",
+  "title": "Architecture Decision Records",
+  "summary": "Three-gate architectural decisions covering single-binary embedding and read-only plugin discovery.",
+  "parent_section": "Reference",
+  "source_tickets": [
+    "skilldeck/v1-overhaul/T003",
+    "skilldeck/v1-overhaul/T004",
+    "skilldeck/plugin-discovery/T001"
+  ],
+  "tell_version": "V0.2.0",
+  "tell_updated_at": "2026-12-05T08:20:17Z",
+  "show_version": null,
+  "show_updated_at": null
+}

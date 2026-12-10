@@ -1,0 +1,16 @@
+{
+  "slug": "simulation",
+  "title": "Henhouse PRNG and Daily Flock Loop",
+  "summary": "Deterministic daily flock simulation covering weather states, 3x-value golden eggs, the 45-coin Auto-Feeder upgrade, hen breed plumage, and weather canvas rendering.",
+  "parent_section": "Simulation Engine",
+  "source_tickets": [
+    "chicken-farm/simulation/T001",
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-02T09:57:55Z",
+  "show_version": "V1.1.0",
+  "show_updated_at": "2026-12-03T04:22:39Z",
+  "show_subtitle": "Seeded cranks lock weather, 3x golden eggs, and the 45-coin Auto-Feeder across replays",
+  "show_companion_html": "<p>Every daily weather roll, <code>3x</code> golden egg yield, and <code>45</code>-coin Auto-Feeder gate is driven by a deterministic seeded PRNG in <code>game.js</code> and verified across isolated VM replays in <code>verify.mjs</code> (Case <code>C068</code>).</p>"
+}

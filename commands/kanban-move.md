@@ -1,3 +1,7 @@
+---
+description: "Move a ticket through its lifecycle"
+---
+
 # /kanban-move — Move a ticket through its lifecycle
 
 Move a kanban ticket to a new status using native MCP tools, enforcing the 5 Anti-Laziness Gates.

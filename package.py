@@ -16,7 +16,6 @@ DIST_DIR = ROOT / "dist"
 CORE_FILES = [
     "plugin.json",
     "mcp_config.json",
-    ".mcp.json",
     "hooks.json",
     "hooks/guard.py",
     "hooks/hooks.json",
@@ -30,6 +29,7 @@ CORE_FILES = [
     "skills/kanban/SKILL.md",
     "skills/kanban/DAG-SYNTAX.md",
     ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
     "commands/kanban-init.md",
     "commands/kanban-move.md",
     "commands/kanban-new.md",
@@ -95,6 +95,9 @@ CORE_FILES = [
     "tests/test_v541_preempted_constraints.py",
     "tests/test_v542_show_engine_and_verifier.py",
     "tests/test_v545_tell_architecture.py",
+    "tests/test_v550_marketplace_and_qa_sync.py",
+    "tests/fixtures/hook_payloads/pretooluse_main_session.json",
+    "tests/fixtures/hook_payloads/pretooluse_plugin_kb_qa.json",
 ]
 
 def collect_all_files():

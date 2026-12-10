@@ -1,0 +1,16 @@
+{
+  "slug": "qa-anti-cheat-and-guards",
+  "title": "QA Anti-Cheat & Guard Hooks",
+  "summary": "Single-use 144-bit qa_passkey OTP, kanban_qa isolation, and python -S PreToolUse guard hooks.",
+  "parent_section": "Core Engine & Lifecycle",
+  "source_tickets": [
+    "kanban-system/core/T004",
+    "kanban-system/core/T008",
+    "kanban-system/core/T009",
+    "kanban-system/epics/T001"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

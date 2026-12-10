@@ -1,0 +1,47 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Lunch rush hits, and our sealed lunchbox\u2014that's farm.html\u2014needs three brand-new compartments."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "One cook takes a shortcut, carving straight into the sealed tray directly."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "Snap! Hidden wires\u2014that's the starter.html bridge\u2014tear apart and original buttons break."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Even raw-pasting cards jams\u2014those are Windows CRLF edges blocking every slot marker."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "The master packer\u2014that's build.mjs\u2014trims every edge flat and checks strict slot markers."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "It cleanly snaps in three bowls\u2014those are game.css, app.html, and game.js."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Nineteen original buttons stay put, plus three new ones\u2014that's the 22 DOM contract."
+    },
+    {
+      "index": 7,
+      "file": null,
+      "text": "The inspector\u2014that's verify.mjs\u2014checks all twenty-two slots, sealing a flawless farm.html bundle."
+    }
+  ]
+}

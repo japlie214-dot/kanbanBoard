@@ -1,0 +1,23 @@
+:root {
+  color-scheme: dark light;
+  /* surfaces */
+  --bg: light-dark(#F7F6F3, #121315);
+  --surface: light-dark(#FFFFFF, #181A1D);
+  --subtle: light-dark(#EFECE6, #202327);
+  --raised: light-dark(#E7E3DA, #25292E);
+  --hair: light-dark(#DFDCD5, #2A2E34);
+  --strong: light-dark(#C9C4BA, #3A4048);
+  /* text */
+  --text: light-dark(#1A1C1E, #ECEEF0);
+  --text-2: light-dark(#434952, #B4BBC4);
+  --muted: light-dark(#5F6670, #8B929B);
+  /* primary action = text colour, used once per screen */
+  --accent: light-dark(#1F242B, #ECEEF0);
+  --accent-text: light-dark(#FFFFFF, #121315);
+  /* state only */
+  --ok: light-dark(#1E7F51, #3FB97D);      /* healthy (shown dimmed) */
+  --warn: light-dark(#A66D0F, #D99B38);    /* broken or missing */
+  --drift: light-dark(#B5531B, #DE7B42);   /* copies differ / set up differently */
+  --danger: light-dark(#B92E2E, #E05A5A);  /* risk */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}

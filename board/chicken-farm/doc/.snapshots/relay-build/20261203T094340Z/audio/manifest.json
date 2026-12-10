@@ -1,0 +1,47 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Three open kitchen trays hold our lunch\u2014that's the separate source files."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "The Lunchbox Packer seals all three inside one box\u2014that's build.mjs."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "A lazy checker only inspects the counter trays and waves it through."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Crack open the sealed lunchbox: yesterday's stale bread hid missing items!"
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "Worse, a random spice slip makes identical recipes taste completely different."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "So the Strict Inspector checks the sealed lunchbox\u2014that's verify.mjs counting twenty-two items."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Twin tasters replay the exact same recipe in isolated booths\u2014that's node:vm."
+    },
+    {
+      "index": 7,
+      "file": null,
+      "text": "Every bite matches, proving farm.html ships complete and deterministic every time."
+    }
+  ]
+}

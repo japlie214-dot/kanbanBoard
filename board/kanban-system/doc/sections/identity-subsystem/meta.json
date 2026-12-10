@@ -1,0 +1,15 @@
+{
+  "slug": "identity-subsystem",
+  "title": "Living Project Identity",
+  "summary": "5-layer SOUL/CRAFT/UI/Voice/Custom identity engine, 5-hook prompt injection, MCP actions, and /identity/<project> UI.",
+  "parent_section": "Project Identity & Telemetry",
+  "source_tickets": [
+    "kanban-system/identity/T014",
+    "kanban-system/ui/T008",
+    "kanban-system/ui/T010"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

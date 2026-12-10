@@ -1,0 +1,14 @@
+{
+  "slug": "wide-event-logging",
+  "title": "Unified Wide-Event Logging",
+  "summary": "Canonical JSONL logger in board/_logs/, 7-day pruning, Windows append locking, secret redaction, and live Logs UI.",
+  "parent_section": "Project Identity & Telemetry",
+  "source_tickets": [
+    "kanban-system/kb-doc-e2e/T001",
+    "kanban-system/v520-upgrade/T001"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

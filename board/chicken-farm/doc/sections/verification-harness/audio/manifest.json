@@ -1,0 +1,42 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Our bakery inspector needs every sealed box and recipe to match, that's verify.mjs."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Checking only the open recipe sheet, that's app.html, misses a broken gift box."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "So she counts all twenty-two labels and seals on the sealed box, that's farm.html."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Next, she tests two batter bowls inside separate glass domes, those are VM realms."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "Both domes use the same seed and run five days in exact lockstep."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Comparing raw dome plates directly fails because each dome stamps its own tray."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Copying both results onto plain paper cards, those are JSON snapshots, proves they match."
+    }
+  ]
+}

@@ -1,0 +1,233 @@
+<article>
+  <p><strong>Lead invariant:</strong> <code>build.mjs</code> assembles <code>farm.html</code> as a single self-contained Artifact Relay bundle by normalizing line endings and splicing <code>game.css</code>, <code>app.html</code>, and <code>game.js</code> into the host <code>starter.html</code> skeleton at strict delimiter markers, while <code>app.html</code> guarantees all 22 DOM IDs (19 baseline plus 3 V1.1.0 additions) required by the simulation and <code>verify.mjs</code>.</p>
+
+  <section>
+    <h2>Bundle Assembly (<code>build.mjs</code>)</h2>
+    <p><code>build.mjs</code> is a zero-dependency ES module using <code>readFileSync</code> and <code>writeFileSync</code> from <code>node:fs</code>. It reads the Artifact Relay template from the hardcoded <code>KIT</code> path (<code>C:/Users/10102721/AppData/Roaming/Claude/rpm/34c1af91/8369059e/plugin_01TzkcJjYscqHaTDuXQ6nXT4/kit/starter.html</code>), normalizes all <code>\r\n</code> sequences to <code>\n</code> across the template and every source file, and executes six sequential splices before writing <code>farm.html</code>.</p>
+
+    <h3>Splice &amp; Replacement Sequence</h3>
+    <ol>
+      <li><strong>Head &amp; fonts (<code>cut</code>):</strong> Replaces from <code>&lt;!doctype html&gt;</code> through <code>&lt;title&gt;My Remote Controlled App&lt;/title&gt;</code> with <code>&lt;meta name="claude:viewport-fit-sides" content="cover"&gt;</code>, <code>&lt;title&gt;Henhouse&lt;/title&gt;</code>, and the Google Fonts stylesheet for <code>Inter</code> (weights <code>400;600</code>) and <code>Space Grotesk</code> (weights <code>500;700</code>).</li>
+      <li><strong>Stylesheet injection (<code>replace</code>):</strong> Replaces <code>&lt;/style&gt;\n&lt;/head&gt;\n&lt;body&gt;</code> with the CRLF-normalized contents of <code>game.css</code> followed by <code>&lt;/style&gt;</code>.</li>
+      <li><strong>Heading (<code>replace</code>):</strong> Replaces <code>&lt;h1&gt;My Remote Controlled App&lt;/h1&gt;</code> with <code>&lt;h1&gt;Henhouse&lt;/h1&gt;</code>.</li>
+      <li><strong>Panel markup (<code>cut</code>):</strong> Replaces from <code>  &lt;section class="panel" id="app"&gt;</code> through <code>  &lt;/section&gt;\n  &lt;!-- ====</code> with <code>app.html</code> (trimmed at the end) plus <code>\n  &lt;/section&gt;\n  &lt;!-- ====</code>.</li>
+      <li><strong>Application logic (<code>cut</code>):</strong> Replaces from <code>/* ===================== YOUR APP LOGIC ===================== */</code> through <code>/* ========================================================== */</code> with <code>game.js</code> (trimmed at the end).</li>
+      <li><strong>Tail cleanup &amp; emit (<code>replace</code>):</strong> Strips <code>&lt;/body&gt;\n&lt;/html&gt;</code>, trims trailing whitespace, appends a single <code>\n</code>, writes <code>farm.html</code>, and logs <code>farm.html &lt;length&gt; chars</code> (62,526 chars in V1.1.0).</li>
+    </ol>
+
+    <h3>Failure Modes &amp; Build Commands</h3>
+    <ul>
+      <li><strong>Missing splice marker:</strong> <code>cut(a, b, repl)</code> searches <code>i = s.indexOf(a)</code> and <code>j = s.indexOf(b, i)</code>. If either index is <code>&lt; 0</code>, it aborts immediately with <code>Error("marker not found: " + a)</code> instead of writing a partial bundle.</li>
+      <li><strong>Missing KIT or source file:</strong> <code>readFileSync</code> throws an uncaught <code>ENOENT</code> if the <code>KIT</code> path on the host machine or any of <code>game.css</code>, <code>app.html</code>, or <code>game.js</code> is absent.</li>
+      <li><strong>Build &amp; syntax verification:</strong> Run <code>node --check build.mjs</code> to validate syntax or <code>node build.mjs</code> to regenerate <code>farm.html</code> (exit code <code>0</code> on success).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>22-Element DOM Contract (<code>app.html</code>)</h2>
+    <p>All UI controls and readouts live inside <code>&lt;section class="panel" id="app"&gt;</code>. V1.1.0 preserves all 19 baseline IDs and adds <code>#weather</code>, <code>#golden</code>, and <code>#buy-feeder</code>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Group</th>
+          <th>DOM ID</th>
+          <th>Element &amp; Attributes</th>
+          <th>Default / Contract</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Topline</td>
+          <td><code>#day</code></td>
+          <td><code>&lt;b id="day"&gt;</code> inside <code>.eyebrow</code></td>
+          <td><code>1</code> (current day counter)</td>
+        </tr>
+        <tr>
+          <td>Topline</td>
+          <td><code>#weather</code></td>
+          <td><code>&lt;span id="weather" class="weather-badge" data-weather="Sunny"&gt;</code></td>
+          <td><code>Sunny</code> (V1.1.0; <code>data-weather</code> drives badge border color)</td>
+        </tr>
+        <tr>
+          <td>Topline</td>
+          <td><code>#status</code></td>
+          <td><code>&lt;span id="status" class="status" role="status"&gt;</code></td>
+          <td><code>Welcome to the farm. Two hens, ten scoops of feed.</code></td>
+        </tr>
+        <tr>
+          <td>Viewport</td>
+          <td><code>#farm</code></td>
+          <td><code>&lt;canvas id="farm" width="640" height="320"&gt;</code></td>
+          <td>640×320 logical canvas, 2:1 aspect ratio</td>
+        </tr>
+        <tr>
+          <td>Stats</td>
+          <td><code>#coins</code></td>
+          <td><code>&lt;dd id="coins"&gt;</code></td>
+          <td><code>60</code></td>
+        </tr>
+        <tr>
+          <td>Stats</td>
+          <td><code>#feed</code></td>
+          <td><code>&lt;dd id="feed"&gt;</code></td>
+          <td><code>10</code></td>
+        </tr>
+        <tr>
+          <td>Stats</td>
+          <td><code>#hens</code></td>
+          <td><code>&lt;dd id="hens"&gt;</code></td>
+          <td><code>2</code></td>
+        </tr>
+        <tr>
+          <td>Stats</td>
+          <td><code>#ground</code></td>
+          <td><code>&lt;dd id="ground"&gt;</code></td>
+          <td><code>0</code> (eggs on the ground)</td>
+        </tr>
+        <tr>
+          <td>Stats</td>
+          <td><code>#basket</code></td>
+          <td><code>&lt;dd id="basket"&gt;</code></td>
+          <td><code>0</code> (eggs in basket)</td>
+        </tr>
+        <tr>
+          <td>Stats</td>
+          <td><code>#golden</code></td>
+          <td><code>&lt;dd id="golden"&gt;</code> inside <code>.stat-gold</code></td>
+          <td><code>0</code> (V1.1.0 golden eggs tracker)</td>
+        </tr>
+        <tr>
+          <td>Stats</td>
+          <td><code>#price</code></td>
+          <td><code>&lt;dd id="price"&gt;</code></td>
+          <td><code>2.00</code> (egg market price)</td>
+        </tr>
+        <tr>
+          <td>Actions</td>
+          <td><code>#collect</code></td>
+          <td><code>&lt;button id="collect" type="button"&gt;</code></td>
+          <td>Collect eggs</td>
+        </tr>
+        <tr>
+          <td>Actions</td>
+          <td><code>#sell</code></td>
+          <td><code>&lt;button id="sell" type="button"&gt;</code></td>
+          <td>Sell basket</td>
+        </tr>
+        <tr>
+          <td>Actions</td>
+          <td><code>#buy-feed</code></td>
+          <td><code>&lt;button id="buy-feed" type="button"&gt;</code></td>
+          <td>Buy feed (<code>10 scoops · 8</code>)</td>
+        </tr>
+        <tr>
+          <td>Actions</td>
+          <td><code>#buy-hen</code></td>
+          <td><code>&lt;button id="buy-hen" type="button"&gt;</code></td>
+          <td>Buy hen (<code>25</code>)</td>
+        </tr>
+        <tr>
+          <td>Actions</td>
+          <td><code>#buy-fence</code></td>
+          <td><code>&lt;button id="buy-fence" type="button"&gt;</code></td>
+          <td>Build fence (<code>60</code>)</td>
+        </tr>
+        <tr>
+          <td>Actions</td>
+          <td><code>#buy-feeder</code></td>
+          <td><code>&lt;button id="buy-feeder" type="button"&gt;</code></td>
+          <td>Buy feeder (<code>45</code>, V1.1.0)</td>
+        </tr>
+        <tr>
+          <td>Actions</td>
+          <td><code>#next-day</code></td>
+          <td><code>&lt;button id="next-day" type="button" class="primary"&gt;</code></td>
+          <td>Next day (primary yolk CTA)</td>
+        </tr>
+        <tr>
+          <td>Options</td>
+          <td><code>#auto</code></td>
+          <td><code>&lt;input id="auto" type="checkbox"&gt;</code></td>
+          <td>Advance a day every 6 seconds</td>
+        </tr>
+        <tr>
+          <td>Options</td>
+          <td><code>#seed</code></td>
+          <td><code>&lt;input id="seed" type="text" value="henhouse" autocomplete="off"&gt;</code></td>
+          <td>Deterministic PRNG seed input</td>
+        </tr>
+        <tr>
+          <td>Options</td>
+          <td><code>#new-game</code></td>
+          <td><code>&lt;button id="new-game" type="button" class="ghost"&gt;</code></td>
+          <td>New game</td>
+        </tr>
+        <tr>
+          <td>Events</td>
+          <td><code>#log</code></td>
+          <td><code>&lt;ul id="log" class="events" aria-label="Recent events"&gt;</code></td>
+          <td>Scrollable recent-events feed</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Theme Tokens &amp; Responsive Layout (<code>game.css</code>)</h2>
+    <p><code>game.css</code> layers Henhouse's field-notebook palette on top of the host skeleton tokens (<code>--muted</code>, <code>--fg</code>, <code>--line</code>, <code>--accent</code>) inside a <code>main { max-width: 780px; }</code> container with <code>#app { display: grid; gap: 14px; }</code>.</p>
+
+    <h3>Theme Tokens</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Token</th>
+          <th>Light / Default (<code>:root</code>)</th>
+          <th>Dark Override (<code>prefers-color-scheme: dark</code> when not <code>[data-theme="light"]</code>, or <code>[data-theme="dark"]</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--yolk</code></td>
+          <td><code>#d98a00</code></td>
+          <td><code>#f2b33d</code></td>
+        </tr>
+        <tr>
+          <td><code>--yolk-fg</code></td>
+          <td><code>#231500</code></td>
+          <td><code>#2a1a00</code></td>
+        </tr>
+        <tr>
+          <td><code>--field</code></td>
+          <td><code>#e9efe3</code></td>
+          <td><code>#1c241b</code></td>
+        </tr>
+        <tr>
+          <td><code>--font-head</code></td>
+          <td><code>"Space Grotesk", system-ui, sans-serif</code></td>
+          <td>Inherited</td>
+        </tr>
+        <tr>
+          <td><code>--font-body</code></td>
+          <td><code>"Inter", system-ui, sans-serif</code></td>
+          <td>Inherited</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Component &amp; Responsive Rules</h3>
+    <ul>
+      <li><strong>Weather badge accents:</strong> <code>.weather-badge</code> renders an uppercase pill (<code>border-radius: 999px</code>) with <code>background: var(--field)</code> and <code>border: 1px solid var(--line)</code>, overridden per <code>data-weather</code> attribute: <code>Breezy</code> (<code>#38bdf8</code>), <code>Rainy</code> (<code>#60a5fa</code>), and <code>Cold Snap</code> (<code>#93c5fd</code>).</li>
+      <li><strong>Responsive stats grid:</strong> <code>.stats</code> uses <code>grid-template-columns: repeat(7, 1fr)</code> with <code>gap: 8px</code> on desktop, collapsing to <code>repeat(3, 1fr)</code> at <code>@media (max-width: 640px)</code>. All <code>dd</code> values use <code>font-variant-numeric: tabular-nums</code>, and <code>.stats div.stat-gold</code> highlights the golden-egg cell with <code>border-color: var(--yolk)</code>.</li>
+      <li><strong>Canvas &amp; controls:</strong> <code>#farm</code> scales fluidly (<code>width: 100%; height: auto; aspect-ratio: 2 / 1;</code>). <code>.actions button.primary</code> applies <code>--yolk</code> / <code>--yolk-fg</code>; interactive buttons and inputs share a <code>2px solid var(--accent)</code> <code>:focus-visible</code> ring; <code>.events</code> caps height at <code>9.5em</code> with <code>overflow-y: auto</code> and highlights <code>li:first-child</code> in <code>var(--fg)</code>.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h3>Why Built This Way</h3>
+    <ul>
+      <li><strong>Editing a monolithic <code>farm.html</code> directly → Risks corrupting the Artifact Relay bridge/wiring and blocks modular checks → <code>build.mjs</code> splices <code>game.css</code>, <code>app.html</code>, and <code>game.js</code> into <code>starter.html</code> via <code>cut()</code> markers that fail fast if any delimiter is missing.</strong></li>
+      <li><strong>Matching raw file strings on Windows → CRLF vs. LF mismatches break <code>indexOf</code> marker lookups and produce malformed HTML → <code>build.mjs</code> normalizes <code>\r\n</code> to <code>\n</code> on <code>starter.html</code> and every input file before splicing.</strong></li>
+      <li><strong>Replacing or renaming baseline DOM IDs for V1.1.0 features → Breaks Artifact Relay remote bindings and <code>verify.mjs</code> assertions → <code>app.html</code> preserves all 19 baseline IDs and appends <code>#weather</code>, <code>#golden</code>, and <code>#buy-feeder</code> (22 total) with a 7-to-3 column responsive <code>.stats</code> grid.</strong></li>
+    </ul>
+  </section>
+</article>

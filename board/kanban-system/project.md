@@ -3,6 +3,8 @@ name: kanban-system
 state: active
 summary: Universal Kanban board management and strict multi-agent execution framework with DAG Todo Trees, 5 Anti-Laziness Gates, and real-time observability.
 repo: .
+version: V5.5.0
+version_updated_at: 2026-12-04T02:15:05Z
 ---
 
 # kanban-system

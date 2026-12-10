@@ -1,0 +1,17 @@
+{
+  "slug": "doc-store-and-feedback",
+  "title": "Doc Store, Feedback & Exports",
+  "summary": "Containerized TELL/SHOW store, manifest.json provenance merge, targeted feedback (tell vs show), and strict-CSP PDF exports.",
+  "parent_section": "Living Docs (kb-doc)",
+  "source_tickets": [
+    "kanban-system/core/T011",
+    "kanban-system/core/T012",
+    "kanban-system/kb-doc-e2e/T002",
+    "kanban-system/v520-upgrade/T001",
+    "kanban-system/v530-upgrade/T001"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

@@ -1,0 +1,14 @@
+{
+  "slug": "plugin-discovery",
+  "title": "Read-Only Plugin Discovery",
+  "summary": "Cross-runtime discovery of bundled plugin skills with risk findings, budget/overlap awareness, and optional Quarantine staging.",
+  "parent_section": "Security & Linting",
+  "source_tickets": [
+    "skilldeck/plugin-discovery/T001",
+    "skilldeck/ui-tooltips/T001"
+  ],
+  "tell_version": "V0.2.0",
+  "tell_updated_at": "2026-12-05T08:20:15Z",
+  "show_version": null,
+  "show_updated_at": null
+}

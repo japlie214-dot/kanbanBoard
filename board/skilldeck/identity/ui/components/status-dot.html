@@ -1,0 +1,15 @@
+<style>
+.sd-dots{display:flex;gap:18px;font:12px Inter,'Segoe UI',sans-serif;color:light-dark(#434952,#B4BBC4);background:light-dark(#FFFFFF,#181A1D);border:1px solid light-dark(#DFDCD5,#2A2E34);border-radius:8px;padding:10px 12px}
+.sd-dots span{display:inline-flex;align-items:center;gap:6px}
+.sd-dots i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.sd-ok{background:light-dark(#1E7F51,#3FB97D);opacity:.55}
+.sd-warn{background:light-dark(#A66D0F,#D99B38)}
+.sd-drift{background:light-dark(#B5531B,#DE7B42)}
+.sd-danger{background:light-dark(#B92E2E,#E05A5A)}
+</style>
+<div class="sd-dots">
+  <span><i class="sd-ok"></i>healthy</span>
+  <span><i class="sd-drift"></i>copies differ</span>
+  <span><i class="sd-warn"></i>broken or missing</span>
+  <span><i class="sd-danger"></i>risk</span>
+</div>

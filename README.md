@@ -94,17 +94,20 @@ agy plugin install C:\Projects\kanbanBoard
 ```
 
 #### Claude Code Installation
-Add to your project's `.mcp.json` or register via Claude plugin manager:
-```json
-{
-  "mcpServers": {
-    "kanban": {
-      "command": "python",
-      "args": ["C:/Projects/kanbanBoard/mcp_server.py"]
-    }
-  }
-}
+Install from the GitHub marketplace. Each plugin version is pinned to a release tag (`vX.Y.Z`):
+```text
+/plugin marketplace add japlie214-dot/kanbanBoard
+/plugin install kanban-board@kanbanboard
 ```
+Update later with `/plugin marketplace update kanbanboard`.
+
+Then, once, in your own terminal (not through an agent), set up QA isolation: the signing secret,
+the `kb-qa` passkey, and the `permissions.deny` rules:
+```powershell
+python C:\Projects\kanbanBoard\scripts\install_qa_lock.py
+```
+The plugin's SessionStart hook copies the current passkey into the plugin-cache copy of `kb-qa.md`
+on every start, so `kanban-board:kb-qa` keeps working after plugin installs and updates.
 
 ### 2. Operator CLI Usage
 ```bash

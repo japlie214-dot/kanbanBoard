@@ -104,9 +104,14 @@ CLAUDE_DENY_RULES = [
     "Read(**/agents/kb-qa.md)",
     "Edit(**/kanbanBoard/board/**)",
     "Edit(**/.kanban/board/**)",
+]
+
+# Claude Code matches file-write deny rules through Edit(...); Write(...) path rules never match
+# and print a startup warning, so earlier installs' copies are removed on sync.
+STALE_CLAUDE_DENY_RULES = {
     "Write(**/kanbanBoard/board/**)",
     "Write(**/.kanban/board/**)",
-]
+}
 
 
 def install_antigravity_hook():
@@ -172,7 +177,7 @@ def install_claude_permissions_deny():
     deny = perms.get("deny")
     if not isinstance(deny, list):
         deny = []
-    merged = list(dict.fromkeys([*deny, *CLAUDE_DENY_RULES]))
+    merged = [r for r in dict.fromkeys([*deny, *CLAUDE_DENY_RULES]) if r not in STALE_CLAUDE_DENY_RULES]
     perms["deny"] = merged
     settings["permissions"] = perms
     settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8", newline="\n")

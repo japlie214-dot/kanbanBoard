@@ -1,0 +1,14 @@
+{
+  "slug": "vault-and-sync",
+  "title": "SQLite Schema v4 & Read-Only Inventory",
+  "summary": "DB MIGRATION_4_SQL, tools/runner paths, LLM configuration, and read-only cross-runtime inventory without file mutation.",
+  "parent_section": "Core & Sync",
+  "source_tickets": [
+    "skilldeck/v060-workbench/T001",
+    "skilldeck/v060-workbench/T003"
+  ],
+  "tell_version": "V0.6.0",
+  "tell_updated_at": "2026-12-07T03:41:00Z",
+  "show_version": null,
+  "show_updated_at": null
+}

@@ -1,0 +1,10 @@
+Command exited with code 1.
+
+Command output:
+Get-ChildItem : A parameter cannot be found that matches parameter name 'la'.
+At line:1 char:211
++ ... alse); [Console]::OutputEncoding = $OutputEncoding } catch {}; ls -la
++                                                                       ~~~
+    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParameterBindingException
+    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand
+ 

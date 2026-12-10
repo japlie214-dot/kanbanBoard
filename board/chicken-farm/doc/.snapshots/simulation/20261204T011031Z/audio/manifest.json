@@ -1,0 +1,22 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Without a shared seed, two runs drift apart. Locking qa-seed-1 keeps both VM replays identical."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Each day rolls Sunny, Breezy plus fifteen percent, Rainy worm forage, or Cold Snap, while rare golden eggs score triple."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "Thirty coins bounce off the forty-five coin feeder gate. At forty-five, it unlocks and doubles golden egg odds."
+    }
+  ]
+}

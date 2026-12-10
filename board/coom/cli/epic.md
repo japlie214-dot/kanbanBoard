@@ -1,6 +1,6 @@
 ---
 name: cli
-state: active
+state: completed
 summary: Milestone for cli
 repo: .
 ---

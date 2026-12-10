@@ -1,0 +1,16 @@
+{
+  "slug": "simulation",
+  "title": "Henhouse PRNG and Daily Flock Loop",
+  "summary": "Deterministic Mulberry-style seeded PRNG, daily weather/egg/feed/fox economy, Auto-Feeder upgrade, save persistence, and 640x320 canvas yard renderer in game.js.",
+  "parent_section": "Simulation Engine",
+  "source_tickets": [
+    "chicken-farm/simulation/T001",
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-04T01:10:31Z",
+  "show_subtitle": "Keeping daily farm fate separate from hen yard fidgets",
+  "show_companion_html": "<p><strong>Core invariant:</strong> <code>nextDay()</code> and <code>newHen()</code> advance the seeded <code>G.rng</code> wheel, while visual yard movement in <code>wander()</code> uses <code>Math.random()</code> so frame rate never alters weather, golden eggs, or fox raids.</p>",
+  "show_version": "V1.1.0",
+  "show_updated_at": "2026-12-04T01:13:43Z"
+}

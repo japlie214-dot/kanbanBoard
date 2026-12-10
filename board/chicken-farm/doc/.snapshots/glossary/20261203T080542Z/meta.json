@@ -1,0 +1,15 @@
+{
+  "slug": "glossary",
+  "title": "Henhouse Domain Glossary",
+  "summary": "Canonical vocabulary for V1.1.0 weather states, golden eggs, upgrades, and bundle artifacts.",
+  "parent_section": "Domain Reference",
+  "source_tickets": [
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-02T09:57:55Z",
+  "show_version": "V1.1.0",
+  "show_updated_at": "2026-12-03T08:01:29Z",
+  "show_subtitle": "Shared terms lock UI, simulation, tests, and bundle",
+  "show_companion_html": "<p><strong>Henhouse Domain Glossary</strong> defines the exact V1.1.0 vocabulary shared across <code>app.html</code>, <code>game.js</code>, and <code>verify.mjs</code>, and assembled into the single-file <code>farm.html</code> bundle:</p><table><thead><tr><th>Term</th><th>Rule / Value</th></tr></thead><tbody><tr><td><code>Sunny</code></td><td>Baseline deterministic daily weather; no market surge or chill modifier.</td></tr><tr><td><code>Breezy</code></td><td>Deterministic daily weather applying a <code>+15%</code> market surge.</td></tr><tr><td><code>Rainy</code></td><td>Deterministic daily weather triggering worm foraging (<code>45%</code>) and saving feed.</td></tr><tr><td><code>Cold Snap</code></td><td>Deterministic daily weather applying yard chill to the laying flock.</td></tr><tr><td><code>Golden Egg</code></td><td>High-value egg worth <code>3x</code> normal egg value, tracked in the golden basket (<code>#golden</code>).</td></tr><tr><td><code>Auto-Feeder</code></td><td><code>45</code>-coin upgrade (<code>#buy-feeder</code>) doubling golden egg rate (<code>8%</code> to <code>16%</code>) and slowing starvation.</td></tr><tr><td><code>Henhouse Bundle</code></td><td>Single-file <code>farm.html</code> built from <code>app.html</code>, <code>game.css</code>, and <code>game.js</code> with all 22 DOM IDs.</td></tr></tbody></table>"
+}

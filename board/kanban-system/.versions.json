@@ -1,0 +1,59 @@
+{
+  "project": "kanban-system",
+  "version": "V5.5.0",
+  "version_updated_at": "2026-12-04T02:15:05Z",
+  "history": [
+    {
+      "version": "V5.3.0",
+      "previous_version": "V0.0.0",
+      "bumped_at": "2026-12-02T03:35:55Z",
+      "bumped_by": "Boss",
+      "note": "Match v5.3.0 codebase release across all 25 shipped kanban-system tickets",
+      "tickets": [
+        "kanban-system/core/T001",
+        "kanban-system/core/T002",
+        "kanban-system/core/T004",
+        "kanban-system/core/T007",
+        "kanban-system/core/T008",
+        "kanban-system/core/T009",
+        "kanban-system/core/T010",
+        "kanban-system/core/T011",
+        "kanban-system/core/T012",
+        "kanban-system/core/T013",
+        "kanban-system/epics/T001",
+        "kanban-system/identity/T014",
+        "kanban-system/kb-doc-e2e/T001",
+        "kanban-system/kb-doc-e2e/T002",
+        "kanban-system/ui/T003",
+        "kanban-system/ui/T004",
+        "kanban-system/ui/T005",
+        "kanban-system/ui/T006",
+        "kanban-system/ui/T007",
+        "kanban-system/ui/T008",
+        "kanban-system/ui/T009",
+        "kanban-system/ui/T010",
+        "kanban-system/v520-upgrade/T001",
+        "kanban-system/v521-diagram-polish/T001",
+        "kanban-system/v530-upgrade/T001"
+      ],
+      "ticket_count": 25
+    },
+    {
+      "version": "V5.5.0",
+      "previous_version": "V5.3.0",
+      "bumped_at": "2026-12-04T02:15:05Z",
+      "bumped_by": "agent",
+      "note": "Release v5.5.0: HiDPI CinemaEngine, cutaway SHOW audio sync, 2-stage SHOW/TELL code-grounded architecture, strict camera matrix verifier, and 0-100% SHOW narration volume adjuster.",
+      "tickets": [
+        "kanban-system/v540-upgrade/T001",
+        "kanban-system/v541-upgrade/T001",
+        "kanban-system/v542-show-overhaul/T001",
+        "kanban-system/v543-cutaway-show-sync/T001",
+        "kanban-system/v544-unconstrained-show/T001",
+        "kanban-system/v545-tell-architecture/T001"
+      ],
+      "ticket_count": 6
+    }
+  ],
+  "last_nudge": null
+}

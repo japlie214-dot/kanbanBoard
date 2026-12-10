@@ -1,0 +1,17 @@
+{
+  "slug": "lifecycle-and-dag",
+  "title": "Ticket Lifecycle, DAG & Cases",
+  "summary": "Core state machine (todo, build, review, done, retired), Agile DAG topology, 120-day purge, .history/ snapshots, and cross-project Cases.",
+  "parent_section": "Core Engine & Lifecycle",
+  "source_tickets": [
+    "kanban-system/core/T007",
+    "kanban-system/core/T008",
+    "kanban-system/core/T010",
+    "kanban-system/core/T013",
+    "kanban-system/v520-upgrade/T001"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

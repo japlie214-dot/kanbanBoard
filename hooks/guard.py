@@ -15,6 +15,9 @@ import os
 import re
 import sys
 
+# User-level agent, and the same agent shipped by the marketplace plugin (namespaced by plugin name).
+QA_AGENT_TYPES = {"kb-qa", "kanban-board:kb-qa"}
+
 PROTECTED_PATH_PATTERNS = [
     re.compile(r"(?:^|[\\/])kanbanboard[\\/]board(?:[\\/]|$)", re.I),
     re.compile(r"(?:^|[\\/])\.kanban[\\/]board(?:[\\/]|$)", re.I),
@@ -37,7 +40,8 @@ PROTECTED_CMD_PATTERNS = [
     (re.compile(r"\.qa_nonces\b", re.I), "Reading or modifying .qa_nonces via shell is forbidden."),
     (re.compile(r"\.qa_secret\b", re.I), "Reading or modifying .qa_secret via shell is forbidden."),
     (re.compile(r"\.qa_passkey\b", re.I), "Reading or modifying .qa_passkey via shell is forbidden."),
-    (re.compile(r"\b(?:load_passkey|ensure_and_inject_passkey|rotate_passkey)\b", re.I), "Direct invocation of kb_qa_otp passkey helpers via shell is forbidden."),
+    (re.compile(r"\b(?:load_passkey|ensure_and_inject_passkey|rotate_passkey|write_passkey|generate_passkey|inject_passkey_into_agent_file|passkey_file)\b", re.I), "Direct invocation of kb_qa_otp passkey helpers via shell is forbidden."),
+    (re.compile(r"(?:\bimport\s+kb_qa_otp\b|\bfrom\s+kb_qa_otp\b|__import__\(\s*['\"]kb_qa_otp|kb_qa_otp\.py\s+--|\bpython\S*\s+(?:-\S+\s+)*\S*install_qa_lock\.py)", re.I), "Agents may not run kb_qa_otp or install_qa_lock.py; a human sets up the QA passkey."),
     (re.compile(r"kb-qa\.md\b", re.I), "Reading or modifying kb-qa.md via shell is forbidden (protects QA_PASSKEY OTP)."),
     (re.compile(r"(?:kanbanboard[\\/]board|\.kanban[\\/]board)", re.I), "Direct shell access to the centralized Kanban board directory is forbidden; use Kanban MCP tools."),
 ]
@@ -85,7 +89,7 @@ def evaluate_claude(payload: dict) -> tuple[bool, str]:
 
     # Rule 1: Only kb-qa subagent may call kanban_qa (defense-in-depth alongside qa_passkey)
     if re.search(r"(?:^|__)kanban_qa$", tool_name):
-        if agent_type != "kb-qa":
+        if agent_type not in QA_AGENT_TYPES:
             caller = agent_type or "main-agent"
             return False, (
                 f"BLOCKED: '{tool_name}' is restricted exclusively to the 'kb-qa' subagent "

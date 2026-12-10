@@ -1,0 +1,13 @@
+{
+  "slug": "ingestion-and-preflight",
+  "title": "Ingestion & Security Preflight",
+  "summary": "Hardened Git/Archive/Local ingestion into Quarantine paired with RegexSet, Unicode/ANSI, TF-IDF overlap, budget, and portability scanning.",
+  "parent_section": "Security & Linting",
+  "source_tickets": [
+    "skilldeck/v1-overhaul/T002"
+  ],
+  "tell_version": "V0.2.0",
+  "tell_updated_at": "2026-12-05T08:20:15Z",
+  "show_version": null,
+  "show_updated_at": null
+}

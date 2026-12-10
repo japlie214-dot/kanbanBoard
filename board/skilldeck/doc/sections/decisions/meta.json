@@ -1,0 +1,15 @@
+{
+  "slug": "decisions",
+  "title": "Architecture Decision Records",
+  "summary": "Three-gate ADRs for read-only observability, isolated ~/.skilldeck/tools/ bootstrapping, and empty _runner/ CLI sanitization.",
+  "parent_section": "Reference",
+  "source_tickets": [
+    "skilldeck/v060-workbench/T001",
+    "skilldeck/v060-workbench/T002",
+    "skilldeck/v060-workbench/T003"
+  ],
+  "tell_version": "V0.6.0",
+  "tell_updated_at": "2026-12-07T03:41:01Z",
+  "show_version": null,
+  "show_updated_at": null
+}

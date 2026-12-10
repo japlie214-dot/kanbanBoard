@@ -1,0 +1,140 @@
+{
+  "project": "skilldeck",
+  "version": "V0.6.0",
+  "updated_at": "2026-12-07T03:41:01Z",
+  "sections": [
+    {
+      "slug": "workspace-overview",
+      "title": "Read-Only Workspace & v0.6.0 Surface",
+      "summary": "Skilldeck v0.6.0 pivots to read-only cross-runtime observability, removing Vault/Profile/Lockfile mutators and embedding a 3-engine SARIF + Stage 2 LLM workbench.",
+      "parent_section": "Architecture",
+      "order": 0,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:00Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T001",
+        "skilldeck/v060-workbench/T004"
+      ]
+    },
+    {
+      "slug": "vault-and-sync",
+      "title": "SQLite Schema v4 & Read-Only Inventory",
+      "summary": "DB MIGRATION_4_SQL, tools/runner paths, LLM configuration, and read-only cross-runtime inventory without file mutation.",
+      "parent_section": "Core & Sync",
+      "order": 1,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:00Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T001",
+        "skilldeck/v060-workbench/T003"
+      ]
+    },
+    {
+      "slug": "ingestion-and-preflight",
+      "title": "Tools Manager, 3-Engine SARIF & Stage 2 LLM",
+      "summary": "Isolated ~/.skilldeck/tools/ installer with 7-day checks, 3-engine OASIS SARIF 2.1.0 normalization, and sanitized Stage 2 LLM review.",
+      "parent_section": "Security & Linting",
+      "order": 2,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:01Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T002",
+        "skilldeck/v060-workbench/T003",
+        "skilldeck/v060-workbench/T004"
+      ]
+    },
+    {
+      "slug": "plugin-discovery",
+      "title": "Cross-Runtime Plugin Discovery & Drift",
+      "summary": "Read-only independent and rich plugin manifest discovery across cc, agy, codex, and cursor with version/hash comparison.",
+      "parent_section": "Security & Linting",
+      "order": 3,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:01Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T001"
+      ]
+    },
+    {
+      "slug": "cli-and-axum-api",
+      "title": "CLI Parity & Security/Settings Endpoints",
+      "summary": "New skilldeck tools and skilldeck scan CLI subcommands alongside Axum security scan, overview, and LLM settings routes.",
+      "parent_section": "CLI & Server",
+      "order": 4,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:01Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T001",
+        "skilldeck/v060-workbench/T002",
+        "skilldeck/v060-workbench/T003",
+        "skilldeck/v060-workbench/T004"
+      ]
+    },
+    {
+      "slug": "web-workbench",
+      "title": "Security, Quarantine TTL & Workbench Fixes",
+      "summary": "SecurityView with 7-day scanner drawer and LLM config, 30-day TTL QuarantineView, read-only InspectorView, and popover/scroll fixes.",
+      "parent_section": "Workbench UI",
+      "order": 5,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:01Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T001",
+        "skilldeck/v060-workbench/T003",
+        "skilldeck/v060-workbench/T004"
+      ]
+    },
+    {
+      "slug": "glossary",
+      "title": "Canonical Glossary",
+      "summary": "Canonical definitions for v0.6.0 SARIF, Stage 2 LLM isolation, Quarantine TTL, and plugin drift vocabulary.",
+      "parent_section": "Reference",
+      "order": 6,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:01Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T001",
+        "skilldeck/v060-workbench/T002",
+        "skilldeck/v060-workbench/T003"
+      ]
+    },
+    {
+      "slug": "decisions",
+      "title": "Architecture Decision Records",
+      "summary": "Three-gate ADRs for read-only observability, isolated ~/.skilldeck/tools/ bootstrapping, and empty _runner/ CLI sanitization.",
+      "parent_section": "Reference",
+      "order": 7,
+      "tell_version": "V0.6.0",
+      "tell_updated_at": "2026-12-07T03:41:01Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "skilldeck/v060-workbench/T001",
+        "skilldeck/v060-workbench/T002",
+        "skilldeck/v060-workbench/T003"
+      ]
+    }
+  ]
+}

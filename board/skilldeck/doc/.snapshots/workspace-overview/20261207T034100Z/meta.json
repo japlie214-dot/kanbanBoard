@@ -1,0 +1,15 @@
+{
+  "slug": "workspace-overview",
+  "title": "Single-Binary Rust Workspace",
+  "summary": "Five-crate Rust workspace embedding the Vite + React + CodeMirror 6 workbench into a single skilldeck executable.",
+  "parent_section": "Architecture",
+  "source_tickets": [
+    "skilldeck/v1-overhaul/T001",
+    "skilldeck/v1-overhaul/T003",
+    "skilldeck/v1-overhaul/T004"
+  ],
+  "tell_version": "V0.2.0",
+  "tell_updated_at": "2026-12-05T08:20:14Z",
+  "show_version": null,
+  "show_updated_at": null
+}

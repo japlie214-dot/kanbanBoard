@@ -1,0 +1,249 @@
+{
+  "project": "kanban-system",
+  "version": "V5.3.0",
+  "updated_at": "2026-12-02T05:08:26Z",
+  "sections": [
+    {
+      "slug": "lifecycle-and-dag",
+      "title": "Ticket Lifecycle, DAG & Cases",
+      "summary": "Core state machine (todo, build, review, done, retired), Agile DAG topology, 120-day purge, .history/ snapshots, and cross-project Cases.",
+      "parent_section": "Core Engine & Lifecycle",
+      "order": 10,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/core/T007",
+        "kanban-system/core/T008",
+        "kanban-system/core/T010",
+        "kanban-system/core/T013",
+        "kanban-system/v520-upgrade/T001"
+      ]
+    },
+    {
+      "slug": "qa-anti-cheat-and-guards",
+      "title": "QA Anti-Cheat & Guard Hooks",
+      "summary": "Single-use 144-bit qa_passkey OTP, kanban_qa isolation, and python -S PreToolUse guard hooks.",
+      "parent_section": "Core Engine & Lifecycle",
+      "order": 11,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": "V5.3.0",
+      "show_updated_at": "2026-12-02T05:08:26Z",
+      "has_show": true,
+      "source_tickets": [
+        "kanban-system/core/T004",
+        "kanban-system/core/T008",
+        "kanban-system/core/T009",
+        "kanban-system/epics/T001"
+      ]
+    },
+    {
+      "slug": "epics-and-versioning",
+      "title": "First-Class Epics & SemVer",
+      "summary": "Inline epic.md lifecycle (active/completed), api_rehome hygiene, V0.0.0 SemVer tracking, and clustering.",
+      "parent_section": "Core Engine & Lifecycle",
+      "order": 30,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/epics/T001",
+        "kanban-system/core/T011",
+        "kanban-system/core/T013"
+      ]
+    },
+    {
+      "slug": "doc-store-and-feedback",
+      "title": "Doc Store, Feedback & Exports",
+      "summary": "Containerized TELL/SHOW store, manifest.json provenance merge, targeted feedback (tell vs show), and strict-CSP PDF exports.",
+      "parent_section": "Living Docs (kb-doc)",
+      "order": 40,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/core/T011",
+        "kanban-system/core/T012",
+        "kanban-system/kb-doc-e2e/T002",
+        "kanban-system/v520-upgrade/T001",
+        "kanban-system/v530-upgrade/T001"
+      ]
+    },
+    {
+      "slug": "runner-queue-and-diagrams",
+      "title": "Runner, Queue & Stack Diagrams",
+      "summary": "Sterilized agy/codex CLI runner, persistent cross-process queue, and orthogonal trunk-separated SVG stack diagrams.",
+      "parent_section": "Living Docs (kb-doc)",
+      "order": 50,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/core/T011",
+        "kanban-system/core/T012",
+        "kanban-system/core/T013",
+        "kanban-system/kb-doc-e2e/T001",
+        "kanban-system/kb-doc-e2e/T002",
+        "kanban-system/v520-upgrade/T001",
+        "kanban-system/v521-diagram-polish/T001"
+      ]
+    },
+    {
+      "slug": "show-cinema-engine",
+      "title": "SHOW CinemaEngine v2 & Doc UI",
+      "summary": "Strict-CSP doc_shared/ runtime, backwards-compatible CinemaEngine v2 primitives, live WIP SSE indicators, and brand header.",
+      "parent_section": "Living Docs (kb-doc)",
+      "order": 60,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/core/T011",
+        "kanban-system/core/T012",
+        "kanban-system/core/T013",
+        "kanban-system/kb-doc-e2e/T001",
+        "kanban-system/kb-doc-e2e/T002",
+        "kanban-system/ui/T010",
+        "kanban-system/v530-upgrade/T001"
+      ]
+    },
+    {
+      "slug": "identity-subsystem",
+      "title": "Living Project Identity",
+      "summary": "5-layer SOUL/CRAFT/UI/Voice/Custom identity engine, 5-hook prompt injection, MCP actions, and /identity/<project> UI.",
+      "parent_section": "Project Identity & Telemetry",
+      "order": 70,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/identity/T014",
+        "kanban-system/ui/T008",
+        "kanban-system/ui/T010"
+      ]
+    },
+    {
+      "slug": "wide-event-logging",
+      "title": "Unified Wide-Event Logging",
+      "summary": "Canonical JSONL logger in board/_logs/, 7-day pruning, Windows append locking, secret redaction, and live Logs UI.",
+      "parent_section": "Project Identity & Telemetry",
+      "order": 80,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/kb-doc-e2e/T001",
+        "kanban-system/v520-upgrade/T001"
+      ]
+    },
+    {
+      "slug": "web-dashboard-architecture",
+      "title": "Modular Web Dashboard & UX",
+      "summary": "Loopback viewer.py, __INITIAL_DATA__ hydration, SSE telemetry, modular resources/app/*.js, visual DAG, and inspector drawer.",
+      "parent_section": "Web Dashboard & Distribution",
+      "order": 90,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/ui/T003",
+        "kanban-system/ui/T004",
+        "kanban-system/ui/T005",
+        "kanban-system/ui/T006",
+        "kanban-system/ui/T007",
+        "kanban-system/ui/T008",
+        "kanban-system/ui/T009",
+        "kanban-system/ui/T010",
+        "kanban-system/core/T013",
+        "kanban-system/epics/T001",
+        "kanban-system/kb-doc-e2e/T001",
+        "kanban-system/v520-upgrade/T001",
+        "kanban-system/v530-upgrade/T001"
+      ]
+    },
+    {
+      "slug": "plugin-packaging-and-platforms",
+      "title": "Plugin Packaging & Platforms",
+      "summary": "POSIX forward-slash ZIP packaging for Claude Desktop and native Antigravity plugin/MCP/skill parity.",
+      "parent_section": "Web Dashboard & Distribution",
+      "order": 100,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/core/T001",
+        "kanban-system/core/T002",
+        "kanban-system/core/T008",
+        "kanban-system/core/T009",
+        "kanban-system/core/T010",
+        "kanban-system/core/T011",
+        "kanban-system/core/T012",
+        "kanban-system/core/T013",
+        "kanban-system/epics/T001",
+        "kanban-system/identity/T014",
+        "kanban-system/v520-upgrade/T001",
+        "kanban-system/v530-upgrade/T001"
+      ]
+    },
+    {
+      "slug": "glossary",
+      "title": "Glossary",
+      "summary": "Canonical project vocabulary with tight engineering definitions.",
+      "parent_section": "Reference & Paper Trail",
+      "order": 110,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/core/T009",
+        "kanban-system/core/T010",
+        "kanban-system/core/T011",
+        "kanban-system/epics/T001",
+        "kanban-system/identity/T014",
+        "kanban-system/v520-upgrade/T001",
+        "kanban-system/v521-diagram-polish/T001",
+        "kanban-system/v530-upgrade/T001"
+      ]
+    },
+    {
+      "slug": "decisions",
+      "title": "Architecture Decisions",
+      "summary": "Three-gate ADRs: hard to reverse, surprising without context, and a real trade-off.",
+      "parent_section": "Reference & Paper Trail",
+      "order": 120,
+      "tell_version": "V5.3.0",
+      "tell_updated_at": "2026-12-02T03:37:12Z",
+      "show_version": null,
+      "show_updated_at": null,
+      "has_show": false,
+      "source_tickets": [
+        "kanban-system/core/T009",
+        "kanban-system/core/T011",
+        "kanban-system/kb-doc-e2e/T002",
+        "kanban-system/v521-diagram-polish/T001",
+        "kanban-system/v530-upgrade/T001"
+      ]
+    }
+  ]
+}

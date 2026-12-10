@@ -1,6 +1,6 @@
 ---
 name: core
-state: active
+state: completed
 summary: Milestone for core
 repo: .
 ---

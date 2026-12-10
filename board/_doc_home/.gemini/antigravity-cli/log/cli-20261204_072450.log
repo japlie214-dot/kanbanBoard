@@ -1,0 +1,156 @@
+I1204 07:24:50.101125       1 resolver.go:85] Model ID gemini-4-hydrogen-medium not in local config, defaulting to CCPA
+I1204 07:24:50.101125       1 resolver.go:111] Model resolved via default
+I1204 07:24:50.101125      50 server.go:2980] Starting language server process with pid 50268
+I1204 07:24:50.114035      50 workflow_python.go:21] run_workflow Python: interpreter "", embedded true
+I1204 07:24:50.122749      50 server.go:3039] Language server version: 1.5.23
+I1204 07:24:50.122749      50 server.go:1392] Language server will attempt to listen on host localhost
+I1204 07:24:50.153981      50 server.go:1407] Language server listening on random port at 55256 for HTTPS (gRPC)
+I1204 07:24:50.154498      50 server.go:1415] Language server listening on random port at 55257 for HTTP
+I1204 07:24:50.164367      40 model_configs.go:234] Auth mode is unspecified, skipping fetchAvailableModels and returning empty response
+W1204 07:24:50.167993      67 cache.go:269] Cache(userInfo): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+W1204 07:24:50.169623      82 cache.go:269] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1204 07:24:50.169623      82 errorreport.go:282] error getting token source: You are not logged into Antigravity.
+E1204 07:24:50.175825      27 errorreport.go:282] Failed to poll ListExperiments: error getting token source: You are not logged into Antigravity.
+I1204 07:24:50.210570      33 store_client.go:714] summary store: starting background reconciliation (trigger=startup)
+I1204 07:24:50.219557      33 store_client.go:764] summary store: reconciliation complete, synced 46 records
+W1204 07:24:50.233793     120 cache.go:269] Cache(peopleInfo): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1204 07:24:50.233793     120 errorreport.go:282] error getting token source: You are not logged into Antigravity.
+W1204 07:24:50.241059      50 defaults.go:713] failed to get cs path: cs path /usr/bin/cs invalid
+I1204 07:24:50.241059      50 manager.go:162] Creating trajectory store manager with proto store and SQLite store
+I1204 07:24:50.244217      50 work_efficiently_override.go:26] work_efficiently prompt section and reminder disabled for this session
+I1204 07:24:50.257510     138 manager.go:98] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] is enabled
+I1204 07:24:50.261670     138 manager.go:107] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.261670     138 manager.go:98] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] is enabled
+I1204 07:24:50.262702     138 manager.go:107] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.262702     138 manager.go:98] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] is enabled
+I1204 07:24:50.263736     138 manager.go:107] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.264245     138 manager.go:95] Migration [MIGRATION_ID_LIN_BUILTIN_TO_MARKETPLACE] is disabled, skipping entirely
+I1204 07:24:50.264245     138 manager.go:95] Migration [MIGRATION_ID_ADOPT_BWG_INSTALLS] is disabled, skipping entirely
+I1204 07:24:50.264245     138 manager.go:95] Migration [MIGRATION_ID_GDRIVE_BUILTIN_PLUGIN] is disabled, skipping entirely
+I1204 07:24:50.264245     138 manager.go:98] Migration [MIGRATION_ID_RESET_MAGIC_WORKSPACE_VCS] is enabled
+I1204 07:24:50.265295     138 manager.go:107] Migration [MIGRATION_ID_RESET_MAGIC_WORKSPACE_VCS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.265295     138 manager.go:95] Migration [MIGRATION_ID_SPLIT_SCIENCE_PLUGIN] is disabled, skipping entirely
+I1204 07:24:50.318698      50 server.go:4518] initialized server successfully in 206.4223ms
+I1204 07:24:50.318698     162 server.go:5524] Auth succeeded, refreshing features and managers
+W1204 07:24:50.318698     150 rpcs_plugin_auth.go:110] Not reloading plugin MCP servers: cannot get the signed-in user: error getting token source: You are not logged into Antigravity.
+W1204 07:24:50.320823     152 cache.go:269] Cache(loadCodeAssistResponse): Singleflight refresh failed: error getting token source: You are not logged into Antigravity.
+E1204 07:24:50.320823     152 errorreport.go:282] error getting token source: You are not logged into Antigravity.
+E1204 07:24:50.320823     162 errorreport.go:282] Failed to poll ListExperiments: error getting token source: You are not logged into Antigravity.
+I1204 07:24:50.320823     162 server.go:5547] State refresh took 2ms
+I1204 07:24:50.320823     162 server.go:5563] [RemoteControl] Subscription callback triggered.
+I1204 07:24:50.323335     162 server.go:5566] [RemoteControl] RemoteControlEnabled value: false
+I1204 07:24:50.323335     162 server.go:7133] [RemoteControl] Session toggle is off, staying disconnected
+I1204 07:24:50.323335     162 server.go:6610] [RemoteControl] Resolved proxyServerURL: ""
+I1204 07:24:50.328344     181 manager.go:98] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] is enabled
+I1204 07:24:50.328344     162 profiler.go:261] Continuous pprof profiling is disabled.
+I1204 07:24:50.329071     159 reconcile_summaries.go:94] [Summaries] reconcile checked 46 conversations, restored 0, cached 46, skipped 0, dropped 0, cancelled false in 1ms (resident: 0 -> 0)
+I1204 07:24:50.331198     181 manager.go:107] Migration [MIGRATION_ID_SANITY_CHECK_PROJECT_URIS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.331198     181 manager.go:98] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] is enabled
+I1204 07:24:50.333707     181 manager.go:107] Migration [MIGRATION_ID_PLUGIN_ENABLEMENT] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.333707     181 manager.go:98] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] is enabled
+I1204 07:24:50.335736     181 manager.go:107] Migration [MIGRATION_ID_BUILTIN_SIDECARS_TO_PLUGINS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.335736     181 manager.go:95] Migration [MIGRATION_ID_LIN_BUILTIN_TO_MARKETPLACE] is disabled, skipping entirely
+I1204 07:24:50.335736     181 manager.go:95] Migration [MIGRATION_ID_ADOPT_BWG_INSTALLS] is disabled, skipping entirely
+I1204 07:24:50.335736     181 manager.go:95] Migration [MIGRATION_ID_GDRIVE_BUILTIN_PLUGIN] is disabled, skipping entirely
+I1204 07:24:50.335736     181 manager.go:98] Migration [MIGRATION_ID_RESET_MAGIC_WORKSPACE_VCS] is enabled
+I1204 07:24:50.338394     181 manager.go:107] Migration [MIGRATION_ID_RESET_MAGIC_WORKSPACE_VCS] already has status MIGRATION_STATUS_COMPLETED, skipping
+I1204 07:24:50.338394     181 manager.go:95] Migration [MIGRATION_ID_SPLIT_SCIENCE_PLUGIN] is disabled, skipping entirely
+I1204 07:24:50.339511       1 auto_updater.go:372] Spawned background update process with PID 40164
+I1204 07:24:50.340528       1 common.go:196] Launching CLI mode
+E1204 07:24:50.341557       1 launchsteps.go:122] Failed to resolve GeminiDir ".gemini": .gemini must be an absolute path: path is not absolute, falling back to default
+I1204 07:24:50.341557       1 common.go:217] CLI app data directory: C:\Projects\kanbanBoard\board\_doc_home\.gemini\antigravity-cli
+I1204 07:24:50.342114       1 server.go:315] Creating CLI server backend: product=antigravity workspaceDirs=[C:\Projects\kanbanBoard\board\_doc_sandbox] appDataDir=C:\Projects\kanbanBoard\board\_doc_home\.gemini\antigravity-cli languageServer=true codeAssist=true
+I1204 07:24:50.343770       1 auth_provider.go:1146] [AuthProvider] SetEnableBusinessLogin called with enable: true
+I1204 07:24:50.373105       1 server.go:2370] Backend project ID updated dynamically to: default-cli-project
+I1204 07:24:50.373627       1 analytics.go:249] CLI startup completed (took 293.2698ms, phases [main_entered=3ms ls_start=25ms ls_ready=239ms launch_cli=261ms backend_created=284ms project_resolved=293ms])
+I1204 07:24:50.373627       1 printmode.go:209] Print mode: starting (promptLength=0, model="gemini-4-hydrogen-medium", conversationID="")
+I1204 07:24:50.374145       1 manager.go:624] Initializing CLI store manager for workspace C:\Projects\kanbanBoard\board\_doc_sandbox
+W1204 07:24:50.379333       1 cli_setting_manager.go:453] cli settings not available, using defaults: failed to read cli settings: open C:/Projects/kanbanBoard/board/_doc_home/.gemini/antigravity-cli/settings.json: The system cannot find the file specified.
+I1204 07:24:50.380372       1 cli_setting_manager.go:99] CLI settings initialized: permissions=<nil>, toolPermission=request-review
+I1204 07:24:50.387698       1 hooks_manager.go:54] loaded 0 named hooks from 0 hooks.json file(s)
+I1204 07:24:50.388736       1 manager.go:809] CLI store manager initialized successfully
+I1204 07:24:50.495665      71 manager.go:1762] Reloading system slash commands and skills
+I1204 07:24:50.496177      71 manager.go:1718] Reloading system slash commands
+I1204 07:24:50.497862      71 manager.go:1727] Slash commands unchanged, skipping update
+I1204 07:24:50.499872       1 hooks_manager.go:54] loaded 0 named hooks from 0 hooks.json file(s)
+I1204 07:24:50.501377       1 printmode.go:410] Print mode: not authenticated, trying silent auth
+I1204 07:24:50.506611     308 keyring.go:64] keyringAuth: loaded token, expiry=2026-12-04 08:11:59.3224039 +0700 +07 expired=false
+I1204 07:24:50.507138       1 auth.go:157] ChainedAuth: authenticated via keyring (effective: keyring)
+I1204 07:24:50.508165       1 server_oauth.go:221] applyAuthResult: email=panjul777666@gmail.com, authMethod=consumer, quotaProject=
+I1204 07:24:50.508738       1 server_oauth.go:226] OAuth: authenticated successfully as panjul777666@gmail.com
+I1204 07:24:50.508738       1 server_oauth.go:235] b.codeAssistClient.AuthProvider (0xdc63a54ce10) is same as b.cliAuth (0xdc63a54ce10)
+I1204 07:24:51.089003     243 http_helpers.go:816] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Trace: 0xba2a482e24b2ae02
+I1204 07:24:51.370492     245 http_helpers.go:816] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels Trace: 0xdb01c79f3e2651fa
+I1204 07:24:51.406557       1 model_resolver.go:107] Resolving model gemini-4-hydrogen-medium
+I1204 07:24:51.408129       1 model_config_manager.go:375] Propagating selected model override to backend: label="Gemini 4 Hydrogen (Medium)"
+I1204 07:24:51.408706     217 experiment_manager.go:66] Starting experiment refresh after login
+I1204 07:24:51.409234       1 printmode.go:412] Print mode: silent auth succeeded
+I1204 07:24:51.810081     256 code_assist_client.go:748] CCPA routed this account to AICode; serving AICode FetchConfig flags after 401.4774ms
+I1204 07:24:51.811147     217 http_helpers.go:108] UseAICodeMendel routing switch changed: false -> true
+I1204 07:24:51.814408     217 code_assist_client.go:540] ShadowCallAICodeFetchLicenses switch changed: false -> true
+I1204 07:24:51.814408     261 server.go:6308] [RemoteControl] Mendel flags or policy changed (remote-control-setting-enabled=true, remote-control-proxy-server-url="jetski-webchannel.googleapis.com:443", enable-desktop-remote-control-federation=false, remote-control-webrtc-mesh=false, admin_disabled=false), re-evaluating the connection
+I1204 07:24:51.818713     217 server.go:7133] [RemoteControl] Session toggle is off, staying disconnected
+I1204 07:24:51.818713     217 server.go:6610] [RemoteControl] Resolved proxyServerURL: ""
+I1204 07:24:51.818713     217 experiment_manager.go:70] Experiments refreshed after login
+I1204 07:24:51.819234     266 manager.go:1718] Reloading system slash commands
+I1204 07:24:51.819750     261 server.go:7133] [RemoteControl] Session toggle is off, staying disconnected
+I1204 07:24:51.819750     261 server.go:6610] [RemoteControl] Resolved proxyServerURL: ""
+I1204 07:24:51.819750     220 manager.go:1813] SetCycleMode called: auto
+I1204 07:24:51.905279      91 http_helpers.go:816] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Trace: 0xb89c4e283fce80a5
+I1204 07:24:51.967004     441 model_config_manager.go:375] Propagating selected model override to backend: label="Gemini 4 Hydrogen (Medium)"
+I1204 07:24:51.967619     217 experiment_manager.go:66] Starting experiment refresh after login
+I1204 07:24:51.968126     318 model_config_manager.go:375] Propagating selected model override to backend: label="Gemini 4 Hydrogen (Medium)"
+I1204 07:24:51.970245     217 server.go:7133] [RemoteControl] Session toggle is off, staying disconnected
+I1204 07:24:51.970245     217 server.go:6610] [RemoteControl] Resolved proxyServerURL: ""
+I1204 07:24:51.970245     217 experiment_manager.go:70] Experiments refreshed after login
+I1204 07:24:51.970245     638 manager.go:1718] Reloading system slash commands
+I1204 07:24:51.970245     217 experiment_manager.go:66] Starting experiment refresh after login
+I1204 07:24:51.972845     217 server.go:7133] [RemoteControl] Session toggle is off, staying disconnected
+I1204 07:24:51.972845     217 server.go:6610] [RemoteControl] Resolved proxyServerURL: ""
+I1204 07:24:51.972845     217 experiment_manager.go:70] Experiments refreshed after login
+I1204 07:24:51.972845     186 manager.go:1718] Reloading system slash commands
+I1204 07:24:52.002204     638 manager.go:1727] Slash commands unchanged, skipping update
+I1204 07:24:52.007565     186 manager.go:1727] Slash commands unchanged, skipping update
+I1204 07:24:52.010120       1 model_resolver.go:107] Resolving model gemini-4-hydrogen-medium
+I1204 07:24:52.010751       1 conversation_manager.go:846] Starting new conversation (agent=false)
+I1204 07:24:52.011284       1 server.go:1211] Creating new cascade trajectory (agentScript=false)
+I1204 07:24:52.011284       1 server.go:1238] Conversation using project ID: default-cli-project
+I1204 07:24:52.066172       1 server.go:1255] Created conversation e47c0381-cf70-4f80-a7c7-17c9ce551893 (backend=BACKEND_TYPE_UNSPECIFIED)
+I1204 07:24:52.067728       1 server.go:3649] GetConversationDetail: found conversation e47c0381-cf70-4f80-a7c7-17c9ce551893 (active=true)
+I1204 07:24:52.068239       1 server.go:3649] GetConversationDetail: found conversation e47c0381-cf70-4f80-a7c7-17c9ce551893 (active=true)
+I1204 07:24:52.068780       1 conversation_manager.go:910] project: switching to conversation belonging to project ID: default-cli-project
+I1204 07:24:52.069822       1 server.go:2370] Backend project ID updated dynamically to: default-cli-project
+I1204 07:24:52.069822       1 cli_setting_manager.go:229] ApplyProjectPermissionGrants: no grants for project "CLI Project", cleared project permissions
+I1204 07:24:52.069822       1 conversation_manager.go:926] project: synced active project to "CLI Project" (id=default-cli-project) from conversation switch
+I1204 07:24:52.069822     972 manager.go:1762] Reloading system slash commands and skills
+I1204 07:24:52.069822     972 manager.go:1718] Reloading system slash commands
+I1204 07:24:52.069822       1 conversation_manager.go:1293] Streaming conversation e47c0381-cf70-4f80-a7c7-17c9ce551893
+I1204 07:24:52.070365       1 server.go:3649] GetConversationDetail: found conversation e47c0381-cf70-4f80-a7c7-17c9ce551893 (active=true)
+I1204 07:24:52.072627       1 server.go:1273] Starting conversation update stream for e47c0381-cf70-4f80-a7c7-17c9ce551893
+I1204 07:24:52.074766       1 session.go:204] Print mode: conversation=e47c0381-cf70-4f80-a7c7-17c9ce551893, sending message
+I1204 07:24:52.074766       1 printmode.go:942] Print mode: slash command expansion disabled
+I1204 07:24:52.075300     974 manager.go:731] Ignoring IDLE update at 0 steps; it predates the sent message (-1 steps at send)
+I1204 07:24:52.075822       1 conversation_manager.go:1090] Forwarding user message to conversation e47c0381-cf70-4f80-a7c7-17c9ce551893 (items=1, media=0)
+I1204 07:24:52.075822       1 server.go:1887] Sending user message to conversation e47c0381-cf70-4f80-a7c7-17c9ce551893 (items=1, media=0)
+I1204 07:24:52.080980       1 latency_breakdown.go:168] SEND_USER_CASCADE_MESSAGE_LATENCY latency breakdown: map[active_user_state_latency_ms:0 blocking:false cascade_id:e47c0381-cf70-4f80-a7c7-17c9ce551893 cascade_send_latency_ms:3 hydrate_slash_commands_latency_ms:0 load_trajectory_latency_ms:0 media_count:0 media_summaries_latency_ms:0 message_origin:AGENT_MESSAGE_ORIGIN_UNSPECIFIED resolve_agent_config_latency_ms:0 save_media_latency_ms:0 saved_media_count:0 status:OK total_latency_ms:4 trajectory_id:3c5951aa-a789-4346-8ba4-f648baa1dab7 user_prompt_submit_hooks_latency_ms:0]
+I1204 07:24:52.102287     972 manager.go:1727] Slash commands unchanged, skipping update
+I1204 07:24:52.154424     994 monitor_config_manager_external.go:53] externalMonitorConfigManager: initialized with embedded config (3 monitors)
+I1204 07:24:52.155426     994 monitoring.go:532] [Sonar] Resolved active tags: [jetski_mode_auto policy_guardian sonar_skip_tags] (detected surface: "")
+I1204 07:24:52.155426     994 monitoring.go:532] [Sonar] Resolved active tags: [jetski_mode_auto policy_guardian sonar_skip_tags] (detected surface: "")
+I1204 07:24:52.704605     317 http_helpers.go:816] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist Trace: 0x18fa22f0aba329f
+E1204 07:24:54.578001     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/conversation_summaries.db: bytes are not valid utf8
+E1204 07:24:54.581560     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/conversation_summaries.db-shm: bytes are not valid utf8
+E1204 07:24:54.584802     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/conversation_summaries.db-wal: bytes are not valid utf8
+E1204 07:24:54.594136     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/conversations/e47c0381-cf70-4f80-a7c7-17c9ce551893.db-shm: bytes are not valid utf8
+E1204 07:24:54.597862     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/conversations/e47c0381-cf70-4f80-a7c7-17c9ce551893.db-wal: bytes are not valid utf8
+E1204 07:24:54.600494     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/implicit/36b32a54-6062-497a-809c-5fafaf481936.pb: bytes are not valid utf8
+E1204 07:24:54.602094     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/jetbox_summaries_proto.pb: bytes are not valid utf8
+E1204 07:24:54.787827     977 repo.go:551] failed to create patch for untracked file board/_doc_home/.gemini/antigravity-cli/presence/e47c0381-cf70-4f80-a7c7-17c9ce551893.lock: read C:/Projects/kanbanBoard/board/_doc_home/.gemini/antigravity-cli/presence/e47c0381-cf70-4f80-a7c7-17c9ce551893.lock: The process cannot access the file because another process has locked a portion of the file.
+I1204 07:24:55.077373     994 http_helpers.go:816] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse Trace: 0x15289a791e8237a ResponseID: VAgSa8SkOZrag8UP39fN8A4
+I1204 07:25:10.458218       1 streaminput.go:162] Print mode: stream input closed after 1 turn(s)
+I1204 07:25:10.458218       1 manager.go:1024] CLI store manager shutting down
+I1204 07:25:10.462372       1 conversation_manager.go:1229] Stopping conversation stream
+I1204 07:25:10.462888     975 server.go:1337] Stream goroutine exited for e47c0381-cf70-4f80-a7c7-17c9ce551893, sending completion signal
+I1204 07:25:10.473577    1691 server.go:5083] Language server shutting down
+I1204 07:25:10.474605    1691 server.go:5136] Waiting for migrations to complete to prevent partial migration state...
+E1204 07:25:10.487118      68 file_watcher.go:194] skipping empty or temp file: 

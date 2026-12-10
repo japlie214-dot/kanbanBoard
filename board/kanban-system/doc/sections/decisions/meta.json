@@ -1,0 +1,17 @@
+{
+  "slug": "decisions",
+  "title": "Architecture Decisions",
+  "summary": "Three-gate ADRs: hard to reverse, surprising without context, and a real trade-off.",
+  "parent_section": "Reference & Paper Trail",
+  "source_tickets": [
+    "kanban-system/core/T009",
+    "kanban-system/core/T011",
+    "kanban-system/kb-doc-e2e/T002",
+    "kanban-system/v521-diagram-polish/T001",
+    "kanban-system/v530-upgrade/T001"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

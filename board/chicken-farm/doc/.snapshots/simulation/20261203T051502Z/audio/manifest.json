@@ -1,0 +1,27 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Without a seed, two replays drift into different weather, so a locked seed key drives both henhouses in lockstep."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Each daily crank turns the sky dial through Sunny, Breezy, Rainy, and Cold Snap while dropping triple-value golden eggs."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "A thirty-coin offer bounces off the locked Auto-Feeder hopper, while forty-five coins open it and double golden egg drops."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Pulling back, two isolated VM runs replay the exact same weather, golden egg count, and flock survival state."
+    }
+  ]
+}

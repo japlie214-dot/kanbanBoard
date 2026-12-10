@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "kanbanboard",
+  "owner": { "name": "japlie214-dot" },
+  "metadata": {
+    "description": "KanbanBoard: central Kanban tracking with OTP-gated kb-qa certification.",
+    "version": "5.5.1"
+  },
+  "plugins": [
+    {
+      "name": "kanban-board",
+      "source": {
+        "source": "github",
+        "repo": "japlie214-dot/kanbanBoard",
+        "ref": "v5.5.1"
+      },
+      "description": "Kanban task tracking with OTP QA isolation, hooks, and kb-qa gating.",
+      "version": "5.5.1",
+      "category": "productivity",
+      "keywords": ["kanban", "tickets", "qa", "workflow"]
+    }
+  ]
+}

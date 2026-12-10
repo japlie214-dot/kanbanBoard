@@ -1,0 +1,15 @@
+{
+  "slug": "web-workbench",
+  "title": "Security, Quarantine TTL & Workbench Fixes",
+  "summary": "SecurityView with 7-day scanner drawer and LLM config, 30-day TTL QuarantineView, read-only InspectorView, and popover/scroll fixes.",
+  "parent_section": "Workbench UI",
+  "source_tickets": [
+    "skilldeck/v060-workbench/T001",
+    "skilldeck/v060-workbench/T003",
+    "skilldeck/v060-workbench/T004"
+  ],
+  "tell_version": "V0.6.0",
+  "tell_updated_at": "2026-12-07T03:41:01Z",
+  "show_version": null,
+  "show_updated_at": null
+}

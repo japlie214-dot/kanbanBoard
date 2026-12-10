@@ -4,7 +4,7 @@ description: "Independent QA auditor. Run when ticket enters verify to audit cod
 model: claude-haiku-5-5
 effort: medium
 omitClaudeMd: true
-maxTurns: 15
+maxTurns: 45
 disallowedTools: Edit, MultiEdit, NotebookEdit
 ---
 # Kanban QA Auditor (`kb-qa`)

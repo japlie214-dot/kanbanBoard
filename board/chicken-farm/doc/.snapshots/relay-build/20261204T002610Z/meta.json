@@ -1,0 +1,12 @@
+{
+  "slug": "relay-build",
+  "title": "Artifact Relay Build Pipeline",
+  "summary": "Splices app.html, game.css, and game.js into the bundled farm.html artifact via build.mjs and verifies V1.1.0 controls, bundle integrity, and simulation determinism in verify.mjs.",
+  "parent_section": "Build and Release",
+  "source_tickets": [
+    "chicken-farm/relay-build/T001",
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-02T09:57:55Z"
+}

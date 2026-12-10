@@ -1,0 +1,15 @@
+{
+  "slug": "ingestion-and-preflight",
+  "title": "Tools Manager, 3-Engine SARIF & Stage 2 LLM",
+  "summary": "Isolated ~/.skilldeck/tools/ installer with 7-day checks, 3-engine OASIS SARIF 2.1.0 normalization, and sanitized Stage 2 LLM review.",
+  "parent_section": "Security & Linting",
+  "source_tickets": [
+    "skilldeck/v060-workbench/T002",
+    "skilldeck/v060-workbench/T003",
+    "skilldeck/v060-workbench/T004"
+  ],
+  "tell_version": "V0.6.0",
+  "tell_updated_at": "2026-12-07T03:41:01Z",
+  "show_version": null,
+  "show_updated_at": null
+}

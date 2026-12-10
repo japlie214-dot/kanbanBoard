@@ -1,3 +1,7 @@
+---
+description: "Show board status & overview"
+---
+
 # /kanban-status — Show board status & overview
 
 Show the current state of the kanban board using native MCP tools.

@@ -1,0 +1,16 @@
+{
+  "slug": "relay-build",
+  "title": "Artifact Relay Build Pipeline",
+  "summary": "Splices app.html, game.css, and game.js into the bundled farm.html artifact via build.mjs and verifies V1.1.0 controls, bundle integrity, and simulation determinism in verify.mjs.",
+  "parent_section": "Build and Release",
+  "source_tickets": [
+    "chicken-farm/relay-build/T001",
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-02T09:57:55Z",
+  "show_version": "V1.1.0",
+  "show_updated_at": "2026-12-03T09:43:40Z",
+  "show_subtitle": "Spliced into farm.html, verified at the bundle.",
+  "show_companion_html": "<p><code>build.mjs</code> splices <code>app.html</code>, <code>game.css</code>, and <code>game.js</code> into one self-contained <code>farm.html</code> artifact so the browser never depends on loose files.</p><p>Because checking loose source files cannot catch a stale or incomplete bundle, <code>verify.mjs</code> inspects <code>farm.html</code> directly for all 22 DOM IDs and replays seeded weather, 3x golden eggs, and Auto-Feeder state inside two isolated <code>node:vm</code> realms with JSON snapshot normalization.</p>"
+}

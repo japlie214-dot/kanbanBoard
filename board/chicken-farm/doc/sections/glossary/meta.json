@@ -1,0 +1,15 @@
+{
+  "slug": "glossary",
+  "title": "Henhouse Domain Glossary",
+  "summary": "Canonical vocabulary for V1.1.0 weather states, golden eggs, upgrades, breeds, and Artifact Relay build concepts.",
+  "parent_section": "Domain Reference",
+  "source_tickets": [
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-04T01:10:31Z",
+  "show_version": "V1.1.0",
+  "show_updated_at": "2026-12-03T08:34:18Z",
+  "show_subtitle": "Shared terms lock UI, simulation, tests, and bundle",
+  "show_companion_html": "<p><strong>Henhouse Domain Glossary</strong> locks one shared V1.1.0 vocabulary across <code>app.html</code>, <code>game.js</code>, <code>verify.mjs</code>, and the <code>farm.html</code> bundle (22 DOM IDs): deterministic weather (<code>Sunny</code>, <code>Breezy</code> +15%, <code>Rainy</code> foraging, <code>Cold Snap</code> chill), <code>3x</code> <code>Golden Egg</code>s, and the <code>45</code>-coin <code>Auto-Feeder</code>.</p>"
+}

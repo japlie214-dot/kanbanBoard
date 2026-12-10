@@ -1,0 +1,27 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Unpinned gears drift apart; one brass seed pin locks both."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "The sky dial shifts daily weather while routing triple-value golden eggs."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "Thirty coins bounce off the beam; forty-five tip it and double."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Pulled back, both coops replay identical weather, gold, and survival."
+    }
+  ]
+}

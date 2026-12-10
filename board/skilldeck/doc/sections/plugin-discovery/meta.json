@@ -1,0 +1,13 @@
+{
+  "slug": "plugin-discovery",
+  "title": "Cross-Runtime Plugin Discovery & Drift",
+  "summary": "Read-only independent and rich plugin manifest discovery across cc, agy, codex, and cursor with version/hash comparison.",
+  "parent_section": "Security & Linting",
+  "source_tickets": [
+    "skilldeck/v060-workbench/T001"
+  ],
+  "tell_version": "V0.6.0",
+  "tell_updated_at": "2026-12-07T03:41:01Z",
+  "show_version": null,
+  "show_updated_at": null
+}

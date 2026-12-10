@@ -1,0 +1,37 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Gusty wind hits the yard, and prices jump!"
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "One calls it Windy, another Breezy\u2014the tallies clash!"
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "One shared glossary locks every name across the farm."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Sunny, Breezy, Rainy, Cold Snap\u2014each weather triggers exact rules."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "Forty-five coins buy the Auto-Feeder, doubling three-times Golden Eggs."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Sign, rules, and checks pack cleanly into one Henhouse bundle."
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Shipping day! Three loose bins must become one sealed crate\u2014that's farm.html."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Just slapping a sticker on an old crate leaves new controls behind."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "The Packing Press splices all three source bins together\u2014that's build.mjs."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Comparing raw clocks across two separate booths\u2014those are VM realms\u2014trips a false alarm."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "First, the Inspector checks every V1.1.0 label inside the crate\u2014that's verify.mjs."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Then twin booths snap flat Polaroid strips\u2014those are JSON snapshots\u2014proving identical runs."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Bundle built, controls checked, and snapshots matched\u2014now farm.html is safe to ship!"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Two identical coops start with the same seed tag\u2014that's the starting seed."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Each morning, a numbered crank wheel picks weather and eggs\u2014that's the seeded RNG."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "Shortcut: wire the hens' yard fidgeting to that same wheel\u2014that's wander sharing RNG."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "On a faster screen, hens fidget more and yank the wheel past sunny weather."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "Same seed, different tomorrow\u2014one coop gets rain and a fox raid from frame drift."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "The fix: give wandering hens a loose shaker\u2014that's Math.random\u2014off the main wheel."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Now only daily chores turn the wheel\u2014that's nextDay\u2014keeping weather and golden eggs identical."
+    },
+    {
+      "index": 7,
+      "file": null,
+      "text": "Old save notebooks missing weather or auto-feeder get safe defaults\u2014that's legacy save migration."
+    },
+    {
+      "index": 8,
+      "file": null,
+      "text": "Both coops match day for day, and an automated checklist\u2014that's verify.mjs\u2014confirms the replay."
+    }
+  ]
+}

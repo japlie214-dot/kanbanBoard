@@ -1,0 +1,42 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Morning rush! Three helpers use three different names, and the whole market order jams."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "A loose sticky note won't hold\u2014one guesses ten percent, another forgets the golden basket."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "So the farm locks one shared glossary\u2014same exact words for sign, counter, and inspector."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Sunny stays baseline, Breezy surges fifteen percent, Rainy digs worms, Cold Snap chills."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "A Golden Egg counts triple, and the forty-five coin Auto-Feeder doubles golden odds."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Every slot matches the glossary, so the inspector stamps pass and seals one clean crate."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "One shared glossary means display, rules, checks, and final bundle never drift apart."
+    }
+  ]
+}

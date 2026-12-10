@@ -1,0 +1,96 @@
+{
+  "project": "skilldeck",
+  "version": "V0.6.0",
+  "version_updated_at": "2026-12-07T03:40:16Z",
+  "history": [
+    {
+      "version": "V0.2.0",
+      "previous_version": "V0.0.0",
+      "bumped_at": "2026-12-05T08:19:05Z",
+      "bumped_by": "antigravity",
+      "note": "Skilldeck 0.2.0: Rust workspace + React/CodeMirror 6 workbench, read-only Plugin Discovery, and column/risk tooltips",
+      "tickets": [
+        "skilldeck/plugin-discovery/T001",
+        "skilldeck/ui-tooltips/T001",
+        "skilldeck/v1-overhaul/T001",
+        "skilldeck/v1-overhaul/T002",
+        "skilldeck/v1-overhaul/T003",
+        "skilldeck/v1-overhaul/T004"
+      ],
+      "ticket_count": 6
+    },
+    {
+      "version": "V0.3.0",
+      "previous_version": "V0.2.0",
+      "bumped_at": "2026-12-05T09:51:27Z",
+      "bumped_by": "agent",
+      "note": "v0.3.0: Single-page unified workbench, SQLite + localStorage SWR cache with background refresh on open and manual refresh, plus Antigravity CLI (~/.gemini/antigravity-cli/skills) and builtin skill discovery.",
+      "tickets": [
+        "skilldeck/single-page-cache/T001",
+        "skilldeck/single-page-cache/T002"
+      ],
+      "ticket_count": 2
+    },
+    {
+      "version": "V0.4.0",
+      "previous_version": "V0.3.0",
+      "bumped_at": "2026-12-05T10:26:22Z",
+      "bumped_by": "agent",
+      "note": "v0.4.0: Unified single-table skill matrix merging Vault, Local, Plugin, and Built-in skills; color-coded default Use Case grouping & custom persistent groups; click-anchored popup action menu above cursor; universal read-only skill inspector; animated background cache check indicator.",
+      "tickets": [
+        "skilldeck/unified-table-v04/T001",
+        "skilldeck/unified-table-v04/T002"
+      ],
+      "ticket_count": 2
+    },
+    {
+      "version": "V0.5.0",
+      "previous_version": "V0.4.0",
+      "bumped_at": "2026-12-05T10:49:43Z",
+      "bumped_by": "agent",
+      "note": "v0.5.0: Removed invented use-case taxonomy, defaulted grouping to My groups (plus Creator, Origin, Runtime, Risk, Flat), full-row group color coding via dynamic contrast-color & color-mix, and 2-dot contrasting recommender + full RGB color wheel picker.",
+      "tickets": [
+        "skilldeck/color-groups-v05/T001",
+        "skilldeck/color-groups-v05/T002"
+      ],
+      "ticket_count": 2
+    },
+    {
+      "version": "V0.5.1",
+      "previous_version": "V0.5.0",
+      "bumped_at": "2026-12-05T11:16:40Z",
+      "bumped_by": "antigravity",
+      "note": "Switch group row color accents to line-only borders for readability and bump v0.5.1",
+      "tickets": [
+        "skilldeck/v051-polish/T001"
+      ],
+      "ticket_count": 1
+    },
+    {
+      "version": "V0.5.2",
+      "previous_version": "V0.5.1",
+      "bumped_at": "2026-12-05T11:38:36Z",
+      "bumped_by": "antigravity",
+      "note": "Merge unified workbench rows by normalized (slug, creator) identity and bump v0.5.2",
+      "tickets": [
+        "skilldeck/v052-row-merge/T001"
+      ],
+      "ticket_count": 1
+    },
+    {
+      "version": "V0.6.0",
+      "previous_version": "V0.5.2",
+      "bumped_at": "2026-12-07T03:40:16Z",
+      "bumped_by": "agent",
+      "note": "v0.6.0 read-only skill & plugin observability workbench, 3-engine SARIF pipeline, Stage 2 LLM triage, 30-day TTL Quarantine, ~/.skilldeck/tools 7-day updater, and popover/scroll fixes.",
+      "tickets": [
+        "skilldeck/v060-workbench/T001",
+        "skilldeck/v060-workbench/T002",
+        "skilldeck/v060-workbench/T003",
+        "skilldeck/v060-workbench/T004"
+      ],
+      "ticket_count": 4
+    }
+  ],
+  "last_nudge": null
+}

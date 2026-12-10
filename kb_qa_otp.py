@@ -40,7 +40,24 @@ def default_agent_targets() -> list[Path]:
     return [
         Path.home() / ".claude" / "agents" / "kb-qa.md",
         Path.home() / ".gemini" / "config" / "agents" / "kb-qa.md",
+        *plugin_cache_agent_targets(),
     ]
+
+
+def plugin_cache_agent_targets(home: Path | None = None) -> list[Path]:
+    """kb-qa.md copies Claude Code made when installing the plugin from a marketplace.
+
+    Claude Code loads `kanban-board:kb-qa` from its plugin cache, not from the repo, so the
+    passkey must be injected there too or the agent sees only the `__QA_PASSKEY__` placeholder.
+    """
+    cache = (home or Path.home()) / ".claude" / "plugins" / "cache"
+    if not cache.is_dir():
+        return []
+    return sorted(cache.glob("*/kanban-board/*/agents/kb-qa.md"))
+
+
+def is_wellformed_passkey(key: str | None) -> bool:
+    return bool(key) and len(key) == PASSKEY_LENGTH and all(c in PASSKEY_ALPHABET for c in key)
 
 
 def generate_passkey() -> str:
@@ -121,6 +138,11 @@ def rotate_passkey(agent_targets: list[Path] | None = None) -> tuple[str, list[s
 def verify_passkey(provided: str | None) -> tuple[bool, str]:
     """Constant-time verification of `qa_passkey`."""
     expected = load_passkey()
+    if expected and not is_wellformed_passkey(expected):
+        return False, (
+            "FORBIDDEN: ~/.kanban/.qa_passkey is malformed (not written by kb_qa_otp). "
+            "A human must run `python scripts/install_qa_lock.py --rotate-key`."
+        )
     if not expected:
         return False, (
             "FORBIDDEN: QA passkey is not initialized. Run `python scripts/install_qa_lock.py` "
@@ -140,3 +162,26 @@ def contains_passkey_leak(text: str | None, passkey: str | None = None) -> bool:
     if not key or not text:
         return False
     return key in text
+
+
+def main(argv: list[str] | None = None) -> int:
+    """`python kb_qa_otp.py --sync`: inject the current passkey into every installed kb-qa.md.
+
+    Run by the plugin's SessionStart hook so a freshly installed or updated plugin cache copy
+    never keeps the bare placeholder. Never prints the key.
+    """
+    argv = sys.argv[1:] if argv is None else argv
+    if argv != ["--sync"]:
+        sys.stderr.write("Usage: kb_qa_otp.py --sync\n")
+        return 2
+    try:
+        _, updated = ensure_and_inject_passkey()
+    except Exception as exc:  # a hook must never break session start
+        sys.stderr.write(f"kb_qa_otp sync failed: {type(exc).__name__}: {exc}\n")
+        return 0
+    sys.stderr.write(f"kb_qa_otp: passkey synced into {len(updated)} kb-qa.md file(s)\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

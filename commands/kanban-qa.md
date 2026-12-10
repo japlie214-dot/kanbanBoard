@@ -1,3 +1,7 @@
+---
+description: "Launch independent 4-tier QA for a ticket in verify state"
+---
+
 # /kanban-qa — Launch independent 4-tier QA for a ticket in verify state
 
 Launch the isolated `kb-qa` subagent to independently audit code diff, process execution, living docs, and run discriminator tests on a ticket in `verify` state.

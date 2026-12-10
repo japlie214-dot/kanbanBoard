@@ -19,6 +19,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python -S \"${CLAUDE_PLUGIN_ROOT}/kb_qa_otp.py\" --sync",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "python -S \"${CLAUDE_PLUGIN_ROOT}/kb_identity_hook.py\" --layer soul",
             "timeout": 10
           },

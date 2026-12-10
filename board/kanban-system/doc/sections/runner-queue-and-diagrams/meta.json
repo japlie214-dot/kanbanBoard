@@ -1,0 +1,19 @@
+{
+  "slug": "runner-queue-and-diagrams",
+  "title": "Runner, Queue & Stack Diagrams",
+  "summary": "Sterilized agy/codex CLI runner, persistent cross-process queue, and orthogonal trunk-separated SVG stack diagrams.",
+  "parent_section": "Living Docs (kb-doc)",
+  "source_tickets": [
+    "kanban-system/core/T011",
+    "kanban-system/core/T012",
+    "kanban-system/core/T013",
+    "kanban-system/kb-doc-e2e/T001",
+    "kanban-system/kb-doc-e2e/T002",
+    "kanban-system/v520-upgrade/T001",
+    "kanban-system/v521-diagram-polish/T001"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

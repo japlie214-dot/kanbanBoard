@@ -1,0 +1,37 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "The sign says Windy, the keeper yells Breezy, and the crate jams!"
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Loose guesses leak\u2014nobody agrees on weather, eggs, or upgrades."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "One almanac locks all four skies: Sunny, Breezy, Rainy, Cold Snap."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Every Golden Egg drops into the gold basket for three times pay."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "Drop forty-five coins in the Auto-Feeder to double gold and fight chill."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Now sign, coop, and crate match\u2014all twenty-two pieces ship together."
+    }
+  ]
+}

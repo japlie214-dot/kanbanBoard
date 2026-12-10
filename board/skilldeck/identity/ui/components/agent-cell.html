@@ -1,0 +1,15 @@
+<style>
+.sd-cells{display:flex;gap:2px;font:13px 'JetBrains Mono',ui-monospace,monospace;background:light-dark(#FFFFFF,#181A1D);border:1px solid light-dark(#DFDCD5,#2A2E34);border-radius:8px;padding:6px}
+.sd-cells figure{margin:0;width:110px;text-align:center}
+.sd-cells figcaption{font:11px Inter,'Segoe UI',sans-serif;color:light-dark(#5F6670,#8B929B);margin-top:4px}
+.sd-yes{color:light-dark(#1A1C1E,#ECEEF0)}
+.sd-no{color:light-dark(#C9C4BA,#3A4048)}
+.sd-off{color:light-dark(#5F6670,#8B929B);text-decoration:line-through;font-size:11px}
+.sd-differs{color:light-dark(#B5531B,#DE7B42)}
+</style>
+<div class="sd-cells">
+  <figure><span class="sd-yes">âœ“</span><figcaption>usable</figcaption></figure>
+  <figure><span class="sd-no">â€”</span><figcaption>not available</figcaption></figure>
+  <figure><span class="sd-off">off</span><figcaption>disabled</figcaption></figure>
+  <figure><span class="sd-differs">âœ“*</span><figcaption>set up differently</figcaption></figure>
+</div>

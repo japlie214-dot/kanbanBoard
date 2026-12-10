@@ -1,0 +1,27 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "An unseeded roll drifts on replay, so a locked seed key drives the daily crank identically."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Each crank turns the weather vane, routing Breezy market surges, Rainy worm forage, and triple-value golden eggs."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "A thirty-coin token bounces off the Auto-Feeder gate, while forty-five coins unlock double golden egg drops."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Pulling back, two isolated VM runs replay the exact same weather, golden eggs, and flock state."
+    }
+  ]
+}

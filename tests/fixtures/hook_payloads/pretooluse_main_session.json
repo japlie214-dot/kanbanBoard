@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Glob",
+  "tool_input": {
+    "pattern": "commands/*.md"
+  },
+  "permission_mode": "auto",
+  "_note": "Captured from Claude Code 2026-12-10 via a PreToolUse hook; session ids, transcript and cwd paths removed. Only tool_name/agent_type matter to guard.py."
+}

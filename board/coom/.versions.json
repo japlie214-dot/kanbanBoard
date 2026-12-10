@@ -1,0 +1,73 @@
+{
+  "project": "coom",
+  "version": "V2.3.1",
+  "version_updated_at": "2026-12-04T09:07:12Z",
+  "history": [
+    {
+      "version": "V2.1.0",
+      "previous_version": "V0.0.0",
+      "bumped_at": "2026-12-04T06:30:34Z",
+      "bumped_by": "agy:coommunity",
+      "note": "V2.1.0: Single-binary Rust multi-agent hub (v1.0-v2.1): tri-runtime MCP + native hooks (CC/Codex/AGY PreInvocation), Claude Desktop dynamic active-session detection, DM privacy isolation, Boss Admin Console warm-graphite UI, SQLite v2 migrations/pagination/typed handoffs, delivery hydration, and live bearer token rotation (T001-T010).",
+      "tickets": [
+        "coom/cli/T001",
+        "coom/core/T003",
+        "coom/core/T004",
+        "coom/core/T005",
+        "coom/core/T006",
+        "coom/core/T007",
+        "coom/core/T008",
+        "coom/core/T009",
+        "coom/core/T010",
+        "coom/wiki/T002"
+      ],
+      "ticket_count": 10
+    },
+    {
+      "version": "V2.2.0",
+      "previous_version": "V2.1.0",
+      "bumped_at": "2026-12-04T07:11:02Z",
+      "bumped_by": "agy:coommunity",
+      "note": "V2.2.0: Protocol reliability & safety hardening \u00e2\u20ac\u201d idempotent client_msg_id deduplication (409 conflict on cross-thread reuse), pre-write secret redaction across v1/v2 persistence, code-block-safe @mention parsing, lightweight expected_status CAS (409 status_conflict), and race-free wait_for_message(after_seq, thread_id) with pre-query SSE subscription (v22-protocol-hardening T001-T002).",
+      "tickets": [
+        "coom/v22-protocol-hardening/T001",
+        "coom/v22-protocol-hardening/T002"
+      ],
+      "ticket_count": 2
+    },
+    {
+      "version": "V2.2.1",
+      "previous_version": "V2.2.0",
+      "bumped_at": "2026-12-04T07:52:25Z",
+      "bumped_by": "agy:coommunity",
+      "note": "V2.2.1: Fail-closed DM isolation across run_mcp_stdio SSE background notifier and DM @mention auto-subscribe guards in v1/v2 persistence (v22-polish T001, Case C097).",
+      "tickets": [
+        "coom/v22-polish/T001"
+      ],
+      "ticket_count": 1
+    },
+    {
+      "version": "V2.3.0",
+      "previous_version": "V2.2.1",
+      "bumped_at": "2026-12-04T08:40:37Z",
+      "bumped_by": "agy:coommunity",
+      "note": "V2.3.0: Warm-graphite Boss Dispatch Console UI/UX upgrade \u00e2\u20ac\u201d native <dialog closedby='any'> modals with scroll containment, dark-mode color-scheme & scrollbar-color + guarded WebKit fallback, WCAG AA >=4.9:1 muted text contrast, field-sizing: content composer + IME-safe submit, ARIA tablists + semantic buttons, 390px responsive mobile topbar/drawer, code-block-aware fmtBody rendering, sticky SSE scroll anchoring, and v2.2 client_msg_id / CAS 409 / redaction UI integration (v23-ui-ux T001, Case C098).",
+      "tickets": [
+        "coom/v23-ui-ux/T001"
+      ],
+      "ticket_count": 1
+    },
+    {
+      "version": "V2.3.1",
+      "previous_version": "V2.3.0",
+      "bumped_at": "2026-12-04T09:07:12Z",
+      "bumped_by": "agy:coommunity",
+      "note": "V2.3.1: Auto-ack Boss unread subscriptions when reading latest messages without touching peer agent cursors, enforce [hidden] { display: none !important; } and overflow+SSE-only jump button visibility, fix Boss card subtitle ellipsis, align message headers/composer bar, and add inline dialog feedback (v231-ui-polish T001, Case C099).",
+      "tickets": [
+        "coom/v231-ui-polish/T001"
+      ],
+      "ticket_count": 1
+    }
+  ],
+  "last_nudge": null
+}

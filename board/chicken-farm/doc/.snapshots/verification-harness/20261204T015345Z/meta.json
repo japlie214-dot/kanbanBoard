@@ -1,0 +1,15 @@
+{
+  "slug": "verification-harness",
+  "title": "Bundle Integrity and Determinism Smoke Harness",
+  "summary": "Zero-dependency Node.js verifier (verify.mjs) validating DOM IDs, bundle markers in farm.html, and 5-day seeded replay determinism in an isolated node:vm realm.",
+  "parent_section": "Verification and Testing",
+  "source_tickets": [
+    "chicken-farm/simulation/T001",
+    "chicken-farm/relay-build/T001",
+    "chicken-farm/gameplay-upgrades/T001"
+  ],
+  "tell_version": "V1.1.0",
+  "tell_updated_at": "2026-12-04T01:10:31Z",
+  "show_version": null,
+  "show_updated_at": null
+}

@@ -1,0 +1,22 @@
+{
+  "project": "trader",
+  "version": "V0.0.0",
+  "version_updated_at": null,
+  "history": [],
+  "last_nudge": {
+    "cluster_tickets": [
+      "trader/lab/T001",
+      "trader/lab/T002",
+      "trader/lab/T003",
+      "trader/lab/T004",
+      "trader/lab/T005",
+      "trader/lab/T006",
+      "trader/lab/T007",
+      "trader/lab/T008"
+    ],
+    "cluster_size": 8,
+    "total_pending": 8,
+    "trigger": "cluster",
+    "nudged_at": "2026-11-30T02:23:12Z"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "Carrying loose trays, wrappers, and spinners outside? That's loose source files."
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "The Lunchbox Sealer locks all three inside\u2014that's build.mjs packing farm.html."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "Checking only the counter? That's trusting loose files without checking farm.html."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Open the sealed lunchbox and\u2014uh oh\u2014the new upgrades are missing!"
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "The Lunchbox Inspector checks inside the box\u2014that's verify.mjs scanning farm.html."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Two clean plates run the same seed\u2014those are isolated VM realms."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Flat photocopies strip plate quirks\u2014that's JSON snapshots proving exact determinism."
+    },
+    {
+      "index": 7,
+      "file": null,
+      "text": "One self-contained farm.html, verified by verify.mjs\u2014ready for release every time."
+    }
+  ]
+}

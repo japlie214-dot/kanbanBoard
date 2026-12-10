@@ -1,0 +1,71 @@
+{
+  "project": "chicken-farm",
+  "version": "V1.1.0",
+  "updated_at": "2026-12-04T01:53:45Z",
+  "sections": [
+    {
+      "slug": "build-pipeline",
+      "title": "Artifact Relay Assembly and UI Contract",
+      "summary": "Splices app.html, game.css, and game.js into the self-contained farm.html bundle via build.mjs and defines the 22-element DOM and responsive CSS contract.",
+      "parent_section": "Build and Release",
+      "order": 3,
+      "tell_version": "V1.1.0",
+      "tell_updated_at": "2026-12-04T01:10:31Z",
+      "show_version": "V1.1.0",
+      "show_updated_at": "2026-12-04T01:45:30Z",
+      "has_show": true,
+      "source_tickets": [
+        "chicken-farm/relay-build/T001",
+        "chicken-farm/gameplay-upgrades/T001"
+      ]
+    },
+    {
+      "slug": "glossary",
+      "title": "Henhouse Domain Glossary",
+      "summary": "Canonical vocabulary for V1.1.0 weather states, golden eggs, upgrades, breeds, and Artifact Relay build concepts.",
+      "parent_section": "Domain Reference",
+      "order": 3,
+      "tell_version": "V1.1.0",
+      "tell_updated_at": "2026-12-04T01:10:31Z",
+      "show_version": "V1.1.0",
+      "show_updated_at": "2026-12-03T08:34:18Z",
+      "has_show": true,
+      "source_tickets": [
+        "chicken-farm/gameplay-upgrades/T001"
+      ]
+    },
+    {
+      "slug": "simulation",
+      "title": "Henhouse PRNG and Daily Flock Loop",
+      "summary": "Deterministic Mulberry-style seeded PRNG, daily weather/egg/feed/fox economy, Auto-Feeder upgrade, save persistence, and 640x320 canvas yard renderer in game.js.",
+      "parent_section": "Simulation Engine",
+      "order": 3,
+      "tell_version": "V1.1.0",
+      "tell_updated_at": "2026-12-04T01:10:31Z",
+      "show_version": "V1.1.0",
+      "show_updated_at": "2026-12-04T01:13:43Z",
+      "has_show": true,
+      "source_tickets": [
+        "chicken-farm/simulation/T001",
+        "chicken-farm/gameplay-upgrades/T001"
+      ]
+    },
+    {
+      "slug": "verification-harness",
+      "title": "Bundle Integrity and Determinism Smoke Harness",
+      "summary": "Zero-dependency Node.js verifier (verify.mjs) validating DOM IDs, bundle markers in farm.html, and 5-day seeded replay determinism in an isolated node:vm realm.",
+      "parent_section": "Verification and Testing",
+      "order": 3,
+      "tell_version": "V1.1.0",
+      "tell_updated_at": "2026-12-04T01:10:31Z",
+      "show_version": "V1.1.0",
+      "show_updated_at": "2026-12-04T01:53:45Z",
+      "has_show": true,
+      "source_tickets": [
+        "chicken-farm/simulation/T001",
+        "chicken-farm/relay-build/T001",
+        "chicken-farm/gameplay-upgrades/T001"
+      ]
+    }
+  ]
+}

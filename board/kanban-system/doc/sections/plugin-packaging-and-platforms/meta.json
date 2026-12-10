@@ -1,0 +1,24 @@
+{
+  "slug": "plugin-packaging-and-platforms",
+  "title": "Plugin Packaging & Platforms",
+  "summary": "POSIX forward-slash ZIP packaging for Claude Desktop and native Antigravity plugin/MCP/skill parity.",
+  "parent_section": "Web Dashboard & Distribution",
+  "source_tickets": [
+    "kanban-system/core/T001",
+    "kanban-system/core/T002",
+    "kanban-system/core/T008",
+    "kanban-system/core/T009",
+    "kanban-system/core/T010",
+    "kanban-system/core/T011",
+    "kanban-system/core/T012",
+    "kanban-system/core/T013",
+    "kanban-system/epics/T001",
+    "kanban-system/identity/T014",
+    "kanban-system/v520-upgrade/T001",
+    "kanban-system/v530-upgrade/T001"
+  ],
+  "tell_version": "V5.3.0",
+  "tell_updated_at": "2026-12-02T03:37:12Z",
+  "show_version": null,
+  "show_updated_at": null
+}

@@ -1,0 +1,47 @@
+{
+  "engine": "speechSynthesis-fallback",
+  "reason": "pocket-tts not installed",
+  "voice": "alba",
+  "beats": [
+    {
+      "index": 0,
+      "file": null,
+      "text": "A golden egg drops, but mismatched signs pay one coin!"
+    },
+    {
+      "index": 1,
+      "file": null,
+      "text": "Patching one sign fails as soon as the weather shifts."
+    },
+    {
+      "index": 2,
+      "file": null,
+      "text": "Lock one shared glossary first: Sunny means a calm baseline."
+    },
+    {
+      "index": 3,
+      "file": null,
+      "text": "Breezy sweeps the yard and lifts market prices fifteen percent."
+    },
+    {
+      "index": 4,
+      "file": null,
+      "text": "Rainy soaks the dirt, bringing worms that save your feed."
+    },
+    {
+      "index": 5,
+      "file": null,
+      "text": "Cold Snap brings yard frost that chills the laying flock."
+    },
+    {
+      "index": 6,
+      "file": null,
+      "text": "Bolt on the forty-five coin Auto-Feeder for triple-value Golden Eggs."
+    },
+    {
+      "index": 7,
+      "file": null,
+      "text": "UI, simulation, and tests share these terms inside farm.html."
+    }
+  ]
+}

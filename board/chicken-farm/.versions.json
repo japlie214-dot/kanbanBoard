@@ -1,0 +1,31 @@
+{
+  "project": "chicken-farm",
+  "version": "V1.1.0",
+  "version_updated_at": "2026-12-02T09:57:06Z",
+  "history": [
+    {
+      "version": "V1.0.0",
+      "previous_version": "V0.0.0",
+      "bumped_at": "2026-12-01T08:10:32Z",
+      "bumped_by": "agent",
+      "note": "Henhouse simulation and Artifact Relay verification",
+      "tickets": [
+        "chicken-farm/relay-build/T001",
+        "chicken-farm/simulation/T001"
+      ],
+      "ticket_count": 2
+    },
+    {
+      "version": "V1.1.0",
+      "previous_version": "V1.0.0",
+      "bumped_at": "2026-12-02T09:57:06Z",
+      "bumped_by": "agent",
+      "note": "V1.1.0: Deterministic daily weather (Sunny, Breezy +15% price, Rainy worm forage, Cold Snap), 3x Golden Eggs, Auto-Feeder upgrade, and hen breeds.",
+      "tickets": [
+        "chicken-farm/gameplay-upgrades/T001"
+      ],
+      "ticket_count": 1
+    }
+  ],
+  "last_nudge": null
+}
