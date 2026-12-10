@@ -163,8 +163,12 @@ class MarketplaceTests(unittest.TestCase):
 
     def test_session_start_runs_passkey_sync(self):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
-        cmds = [h["command"] for grp in hooks["SessionStart"] for h in grp["hooks"]]
-        self.assertTrue(any("kb_qa_otp.py\" --sync" in c for c in cmds))
+        sync_groups = [grp for grp in hooks["SessionStart"]
+                       if any("kb_qa_otp.py\" --sync" in h["command"] for h in grp["hooks"])]
+        self.assertEqual(len(sync_groups), 1)
+        # No matcher: a resumed session (source "resume") must sync too, or a freshly
+        # installed plugin's kb-qa keeps the __QA_PASSKEY__ placeholder until a cold start.
+        self.assertNotIn("matcher", sync_groups[0])
 
 
 if __name__ == "__main__":
