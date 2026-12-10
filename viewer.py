@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.5.2"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.5.3"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -312,7 +312,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/5.5.2"
+    server_version = "KanbanViewer/5.5.3"
     sys_version = ""
     timeout = 15
 
@@ -591,7 +591,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "5.5.2",
+                    "version": "5.5.3",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -978,7 +978,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v5.5.2 running at: {url}")
+    print(f"Kanban Board Viewer v5.5.3 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

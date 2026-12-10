@@ -106,8 +106,10 @@ the `kb-qa` passkey, and the `permissions.deny` rules:
 ```powershell
 python C:\Projects\kanbanBoard\scripts\install_qa_lock.py
 ```
-The plugin's SessionStart hook copies the current passkey into the plugin-cache copy of `kb-qa.md`
-on every start, so `kanban-board:kb-qa` keeps working after plugin installs and updates.
+The QA agent is `kb-qa` in `~/.claude/agents/kb-qa.md`. The plugin keeps it current: on every session
+start (including resumed sessions) its hook renders that file from `templates/kb-qa.md` with the current
+passkey, and each approve or reject rotates the key into it. Launch it with `subagent_type: "kb-qa"`.
+On a brand-new machine the agent may only appear after the first restart.
 
 ### 2. Operator CLI Usage
 ```bash

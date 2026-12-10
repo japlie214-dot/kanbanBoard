@@ -28,7 +28,7 @@ import kb_qa_otp
 REPO_ROOT = ROOT
 MCP_SERVER = (REPO_ROOT / "mcp_server.py").resolve()
 GUARD_SCRIPT = (REPO_ROOT / "hooks" / "guard.py").resolve()
-KB_QA_TEMPLATE = REPO_ROOT / "agents" / "kb-qa.md"
+KB_QA_TEMPLATE = kb_qa_otp.AGENT_TEMPLATE
 
 
 def ensure_qa_secret() -> Path:

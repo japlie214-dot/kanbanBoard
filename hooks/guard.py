@@ -15,8 +15,9 @@ import os
 import re
 import sys
 
-# User-level agent, and the same agent shipped by the marketplace plugin (namespaced by plugin name).
-QA_AGENT_TYPES = {"kb-qa", "kanban-board:kb-qa"}
+# Only the user-level agent (~/.claude/agents/kb-qa.md, rendered by kb_qa_otp --sync). The plugin
+# ships no agent of its own, so a plugin-namespaced "kanban-board:kb-qa" is not a QA agent.
+QA_AGENT_TYPES = {"kb-qa"}
 
 PROTECTED_PATH_PATTERNS = [
     re.compile(r"(?:^|[\\/])kanbanboard[\\/]board(?:[\\/]|$)", re.I),
@@ -25,6 +26,7 @@ PROTECTED_PATH_PATTERNS = [
     re.compile(r"(?:^|[\\/])\.qa_secret$", re.I),
     re.compile(r"(?:^|[\\/])\.qa_passkey$", re.I),
     re.compile(r"(?:^|[\\/])agents[\\/]kb-qa\.md$", re.I),
+    re.compile(r"(?:^|[\\/])templates[\\/]kb-qa\.md$", re.I),
 ]
 
 PROTECTED_READ_PATTERNS = [

@@ -43,7 +43,7 @@ import kb_epic
 import kb_logs
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "5.5.2"
+SERVER_VERSION = "5.5.3"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({

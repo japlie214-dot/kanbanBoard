@@ -112,7 +112,8 @@ class TestGuardBlocksPasskeyAndKbQaReads(unittest.TestCase):
         })[0])
 
     def test_kb_qa_md_has_no_restrictive_tools_allowlist(self):
-        p = ROOT / "agents" / "kb-qa.md"
+        p = ROOT / "templates" / "kb-qa.md"
+        self.assertTrue(p.is_file())
         if p.is_file():
             txt = p.read_text(encoding="utf-8")
             self.assertNotIn("\ntools:", txt)

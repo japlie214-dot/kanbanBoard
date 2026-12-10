@@ -303,7 +303,7 @@ class TestIdentityCoreAndHooks(unittest.TestCase):
         try:
             with urlopen(f"{base}/health") as r:
                 health = json.loads(r.read().decode("utf-8"))
-            self.assertIn(health["version"], ("5.0.0", "5.1.0", "5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2"))
+            self.assertIn(health["version"], ("5.0.0", "5.1.0", "5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3"))
 
             with urlopen(f"{base}/identity/kanban-system") as r:
                 self.assertEqual(r.status, 200)

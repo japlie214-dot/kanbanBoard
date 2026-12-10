@@ -38,22 +38,30 @@ def default_agent_targets() -> list[Path]:
     if env:
         return [Path(p.strip()) for p in env.split(os.pathsep) if p.strip()]
     return [
-        Path.home() / ".claude" / "agents" / "kb-qa.md",
+        claude_user_agent(),
         Path.home() / ".gemini" / "config" / "agents" / "kb-qa.md",
-        *plugin_cache_agent_targets(),
     ]
 
 
-def plugin_cache_agent_targets(home: Path | None = None) -> list[Path]:
-    """kb-qa.md copies Claude Code made when installing the plugin from a marketplace.
+# The plugin ships the agent as a template, not under agents/: Claude Code snapshots plugin
+# agents when a session loads (before SessionStart hooks) and never re-reads them, so a
+# rotated passkey would go stale. User-level agents are re-read on every spawn.
+AGENT_TEMPLATE = Path(__file__).resolve().parent / "templates" / "kb-qa.md"
 
-    Claude Code loads `kanban-board:kb-qa` from its plugin cache, not from the repo, so the
-    passkey must be injected there too or the agent sees only the `__QA_PASSKEY__` placeholder.
-    """
-    cache = (home or Path.home()) / ".claude" / "plugins" / "cache"
-    if not cache.is_dir():
-        return []
-    return sorted(cache.glob("*/kanban-board/*/agents/kb-qa.md"))
+
+def claude_user_agent() -> Path:
+    return Path.home() / ".claude" / "agents" / "kb-qa.md"
+
+
+def render_user_agent(key: str, template: Path | None = None, target: Path | None = None) -> bool:
+    """Write the user-level `kb-qa` agent from the plugin template with the current passkey."""
+    template = template or AGENT_TEMPLATE
+    if not template.is_file():
+        return False
+    target = target or claude_user_agent()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _write_agent(target, _with_passkey(template.read_text(encoding="utf-8"), key))
+    return True
 
 
 def is_wellformed_passkey(key: str | None) -> bool:
@@ -102,18 +110,23 @@ def inject_passkey_into_agent_file(agent_md: Path, key: str) -> bool:
     """Replace `QA_PASSKEY: <old>` in an installed `kb-qa.md` file atomically."""
     if not agent_md.is_file():
         return False
-    text = agent_md.read_text(encoding="utf-8")
+    _write_agent(agent_md, _with_passkey(agent_md.read_text(encoding="utf-8"), key))
+    return True
+
+
+def _with_passkey(text: str, key: str) -> str:
     if PASSKEY_LINE_RE.search(text):
-        new_text = PASSKEY_LINE_RE.sub(rf"\g<1>{key}", text, count=1)
-    elif "__QA_PASSKEY__" in text:
-        new_text = text.replace("__QA_PASSKEY__", key)
-    else:
-        new_text = text.rstrip() + f"\n\n## QA Capability OTP (Confidential — Never Echo)\nQA_PASSKEY: {key}\n"
+        return PASSKEY_LINE_RE.sub(rf"\g<1>{key}", text, count=1)
+    if "__QA_PASSKEY__" in text:
+        return text.replace("__QA_PASSKEY__", key)
+    return text.rstrip() + f"\n\n## QA Capability OTP (Confidential — Never Echo)\nQA_PASSKEY: {key}\n"
+
+
+def _write_agent(agent_md: Path, text: str):
     tmp = agent_md.with_suffix(".md.tmp")
-    tmp.write_text(new_text, encoding="utf-8", newline="\n")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
     tmp.replace(agent_md)
     _restrict_file_permissions(agent_md)
-    return True
 
 
 def ensure_and_inject_passkey(agent_targets: list[Path] | None = None, force_rotate: bool = False) -> tuple[str, list[str]]:
@@ -165,20 +178,24 @@ def contains_passkey_leak(text: str | None, passkey: str | None = None) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`python kb_qa_otp.py --sync`: inject the current passkey into every installed kb-qa.md.
+    """`python kb_qa_otp.py --sync`: (re)write ~/.claude/agents/kb-qa.md from the plugin template
+    with the current passkey, and inject the key into the other installed kb-qa.md files.
 
-    Run by the plugin's SessionStart hook so a freshly installed or updated plugin cache copy
-    never keeps the bare placeholder. Never prints the key.
+    Run by the plugin's SessionStart hook, so a marketplace install sets up `kb-qa` by itself and
+    plugin updates carry template changes to the agent. Never prints the key.
     """
     argv = sys.argv[1:] if argv is None else argv
     if argv != ["--sync"]:
         sys.stderr.write("Usage: kb_qa_otp.py --sync\n")
         return 2
     try:
-        _, updated = ensure_and_inject_passkey()
+        key, updated = ensure_and_inject_passkey()
+        rendered = render_user_agent(key)
     except Exception as exc:  # a hook must never break session start
         sys.stderr.write(f"kb_qa_otp sync failed: {type(exc).__name__}: {exc}\n")
         return 0
+    if not rendered:
+        sys.stderr.write(f"kb_qa_otp: template missing, kb-qa agent not rendered: {AGENT_TEMPLATE}\n")
     sys.stderr.write(f"kb_qa_otp: passkey synced into {len(updated)} kb-qa.md file(s)\n")
     return 0
 

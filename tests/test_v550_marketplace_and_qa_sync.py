@@ -1,4 +1,4 @@
-"""v5.5.0: marketplace manifest, plugin-cache passkey injection, guard hardening, Edit-only deny rules."""
+"""v5.5.x: marketplace manifest, template-rendered user-level kb-qa, guard hardening, Edit-only deny rules."""
 import json
 import os
 import sys
@@ -19,42 +19,74 @@ import kb_qa_otp  # noqa: E402
 TEMPLATE = "---\nname: kb-qa\n---\n# QA\nQA_PASSKEY: __QA_PASSKEY__\n"
 
 
-class PluginCachePasskeyTests(unittest.TestCase):
+class UserAgentFromTemplateTests(unittest.TestCase):
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
         self.home = Path(self.td.name)
-        self.cache_agent = self.home / ".claude/plugins/cache/kanbanboard-local/kanban-board/5.5.0/agents/kb-qa.md"
-        self.cache_agent.parent.mkdir(parents=True)
-        self.cache_agent.write_text(TEMPLATE, encoding="utf-8")
+        self.template = self.home / "plugin" / "templates" / "kb-qa.md"
+        self.template.parent.mkdir(parents=True)
+        self.template.write_text(TEMPLATE, encoding="utf-8")
+        self.user_agent = self.home / ".claude" / "agents" / "kb-qa.md"
         self.key_path = self.home / ".kanban" / "key"
         self.env = mock.patch.dict(os.environ, {"KANBAN_QA_PASSKEY_FILE": str(self.key_path)})
         self.env.start()
         self.home_patch = mock.patch.object(Path, "home", return_value=self.home)
         self.home_patch.start()
+        self.tpl_patch = mock.patch.object(kb_qa_otp, "AGENT_TEMPLATE", self.template)
+        self.tpl_patch.start()
 
     def tearDown(self):
+        self.tpl_patch.stop()
         self.home_patch.stop()
         self.env.stop()
         self.td.cleanup()
 
-    def test_cache_copy_is_a_default_target_and_gets_the_real_key(self):
-        self.assertIn(self.cache_agent, kb_qa_otp.default_agent_targets())
-        self.assertEqual(kb_qa_otp.main(["--sync"]), 0)
-        text = self.cache_agent.read_text(encoding="utf-8")
-        key = self.key_path.read_text(encoding="utf-8").strip()
-        self.assertNotIn("__QA_PASSKEY__", text)
-        self.assertIn(f"QA_PASSKEY: {key}", text)
-        self.assertTrue(kb_qa_otp.verify_passkey(key)[0])
+    def _key(self):
+        return self.key_path.read_text(encoding="utf-8").strip()
 
-    def test_rotation_reaches_cache_copy(self):
+    def test_sync_creates_user_agent_from_template_with_real_key(self):
+        self.assertFalse(self.user_agent.exists())
+        self.assertEqual(kb_qa_otp.main(["--sync"]), 0)
+        text = self.user_agent.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\nname: kb-qa\n"))
+        self.assertNotIn("__QA_PASSKEY__", text)
+        self.assertIn(f"QA_PASSKEY: {self._key()}", text)
+        self.assertTrue(kb_qa_otp.verify_passkey(self._key())[0])
+
+    def test_sync_carries_template_updates_and_keeps_key(self):
         kb_qa_otp.main(["--sync"])
-        old = self.key_path.read_text(encoding="utf-8").strip()
+        key = self._key()
+        self.template.write_text(TEMPLATE.replace("# QA", "# QA v2"), encoding="utf-8")
+        kb_qa_otp.main(["--sync"])
+        text = self.user_agent.read_text(encoding="utf-8")
+        self.assertIn("# QA v2", text)
+        self.assertIn(f"QA_PASSKEY: {key}", text)
+        self.assertEqual(self._key(), key)
+
+    def test_rotation_reaches_user_agent(self):
+        kb_qa_otp.main(["--sync"])
+        old = self._key()
         new, _ = kb_qa_otp.rotate_passkey()
         self.assertNotEqual(old, new)
-        self.assertIn(f"QA_PASSKEY: {new}", self.cache_agent.read_text(encoding="utf-8"))
+        self.assertIn(f"QA_PASSKEY: {new}", self.user_agent.read_text(encoding="utf-8"))
+        self.assertFalse(kb_qa_otp.verify_passkey(old)[0])
 
-    def test_no_cache_dir_means_no_extra_targets(self):
-        self.assertEqual(kb_qa_otp.plugin_cache_agent_targets(self.home / "nowhere"), [])
+    def test_missing_template_creates_nothing_and_says_so(self):
+        import io
+        self.template.unlink()
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err):
+            self.assertEqual(kb_qa_otp.main(["--sync"]), 0)
+        self.assertFalse(self.user_agent.exists())
+        self.assertIn("template missing", err.getvalue())
+
+    def test_plugin_ships_template_not_agent(self):
+        """A plugin agent would be snapshotted per session and miss key rotations."""
+        self.assertFalse((ROOT / "agents" / "kb-qa.md").exists())
+        self.assertEqual(install_qa_lock.KB_QA_TEMPLATE, ROOT / "templates" / "kb-qa.md")
+        tpl = (ROOT / "templates" / "kb-qa.md").read_text(encoding="utf-8")
+        self.assertIn("name: kb-qa", tpl)
+        self.assertIn("QA_PASSKEY: __QA_PASSKEY__", tpl)
 
     def test_malformed_stored_key_is_rejected_even_if_matching(self):
         self.key_path.parent.mkdir(parents=True, exist_ok=True)
@@ -74,7 +106,7 @@ class PluginCachePasskeyTests(unittest.TestCase):
 
     def test_sync_rejects_unknown_args(self):
         self.assertEqual(kb_qa_otp.main([]), 2)
-        self.assertIn("__QA_PASSKEY__", self.cache_agent.read_text(encoding="utf-8"))
+        self.assertFalse(self.user_agent.exists())
 
 
 class GuardTests(unittest.TestCase):
@@ -92,11 +124,20 @@ class GuardTests(unittest.TestCase):
         p["tool_input"] = {}
         return p
 
-    def test_captured_plugin_kb_qa_payload_may_certify(self):
+    def test_user_level_kb_qa_may_certify(self):
+        self.assertTrue(self._qa("kb-qa"))
+
+    def test_captured_plugin_namespaced_payload_may_not_certify(self):
+        """Real payload shape for a plugin agent: the plugin no longer ships kb-qa, so this is a lookalike."""
         payload = self._captured("pretooluse_plugin_kb_qa.json")
         self.assertEqual(payload["agent_type"], "kanban-board:kb-qa")
-        self.assertTrue(guard.evaluate_claude(payload)[0])
-        self.assertTrue(self._qa("kb-qa"))
+        self.assertFalse(guard.evaluate_claude(payload)[0])
+
+    def test_template_edits_blocked(self):
+        for tool in ("Write", "Edit"):
+            ok, _ = guard.evaluate_claude({"tool_name": tool,
+                                           "tool_input": {"file_path": "C:/Projects/kanbanBoard/templates/kb-qa.md"}})
+            self.assertFalse(ok, tool)
 
     def test_captured_main_session_payload_may_not_certify(self):
         payload = self._captured("pretooluse_main_session.json")

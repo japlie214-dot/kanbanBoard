@@ -117,7 +117,8 @@ Verdict: PASS
 
 class TestPhase3FrontmatterAndLogo(unittest.TestCase):
     def test_kb_qa_frontmatter_haiku_medium_no_autocompact(self):
-        p = ROOT / "agents" / "kb-qa.md"
+        p = ROOT / "templates" / "kb-qa.md"
+        self.assertTrue(p.is_file())
         if p.is_file():
             txt = p.read_text(encoding="utf-8")
             self.assertTrue(txt.startswith("---\n"))
