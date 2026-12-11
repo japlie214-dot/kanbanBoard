@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:
 import kb
 import kb_history
 import kb_qa_findings
+import kb_qa_outcomes
 
 QA_ACTOR = "kb-qa"
 SCHEMA_VERSION = 1
@@ -102,6 +103,9 @@ def ticket_metrics(ref: str, history: list[dict], meta: dict, since: Optional[da
         "rounds_to_pass": rounds_to_pass,
         "outcome": outcome,
         "arbiter_decisions": arbiter,
+        # T004: worker answers per finding and kb-qa rulings on disputes, with categories.
+        **kb_qa_outcomes.ticket_stats(
+            history, (lambda e: True) if since is None else (lambda e: (_parse_ts(e.get("ts")) or since) >= since)),
         "status": meta.get("status"),
     }
 
@@ -111,6 +115,28 @@ def _count(items: Iterable[str]) -> dict[str, int]:
     for c in items:
         out[c] = out.get(c, 0) + 1
     return dict(sorted(out.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
+def _outcome_summary(rows: list[dict]) -> dict:
+    """Action rate (fixed share), dispute and wont_fix rates, and the withdrawn rate (false-flag signal)."""
+    outs = [o for r in rows for o in r.get("outcomes", [])]
+    rul = [x for r in rows for x in r.get("rulings", [])]
+    by_cat: dict[str, dict[str, int]] = {}
+    for item, key in [(o, o["outcome"]) for o in outs] + [(x, x["ruling"]) for x in rul]:
+        cat = by_cat.setdefault(str(item.get("category") or "unknown"), {})
+        cat[key] = cat.get(key, 0) + 1
+
+    def share(items: list, key: str, value: str) -> Optional[float]:
+        return round(sum(1 for i in items if i[key] == value) / len(items), 3) if items else None
+    return {
+        "answered": len(outs),
+        "action_rate": share(outs, "outcome", "fixed"),
+        "dispute_rate": share(outs, "outcome", "disputed"),
+        "wont_fix_rate": share(outs, "outcome", "wont_fix"),
+        "rulings": len(rul),
+        "withdrawn_rate": share(rul, "ruling", "withdrawn"),
+        "by_category": dict(sorted(by_cat.items())),
+    }
 
 
 def _summary(rows: list[dict]) -> dict:
@@ -147,6 +173,7 @@ def _summary(rows: list[dict]) -> dict:
         "arbiter_decisions": _count(d for r in arbitrated for d in r["arbiter_decisions"]),
         "passed_by_arbiter": sum(1 for r in rows if r["outcome"] == "passed_arbiter"),
         "human_escalation_rate": round(len(escalated) / len(rows), 3) if rows else None,
+        "finding_outcomes": _outcome_summary(rows),
         # Blocking-finding categories per rejection; rejections without structured findings count as "unstructured".
         "reject_categories": _count(c for r in rows for c in r.get("reject_categories", [])),
     }

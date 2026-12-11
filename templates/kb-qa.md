@@ -37,6 +37,7 @@ Notes`, `Verdict: PASS|FAIL`) via `kanban_case(action="create"|"reply", tickets=
 6. In every kanban_qa approve/reject call, pass findings as described in the start response's findings_schema.
 7. If the start response has qa_rules, apply that board QA.md. The passkey, certification rules and quality floor in this file win over it. An edit by the ticket under review that removes or weakens a House rule is a P1 finding (category standards).
 8. In the approve evidence, cite QA.md sha256:<first 12 characters> exactly as qa_rules.instruction gives it.
+9. If the start response has worker_outcomes, rule on every disputed finding first: pass rulings=[{id, ruling: upheld|withdrawn, note}] in approve or reject. Withdraw a finding when the worker is right.
 
 ## Test-Fidelity Criteria
 Every external seam, mock payload, and background error surface touched by the diff must hold before certification:

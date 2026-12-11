@@ -56,6 +56,8 @@ CORE_FILES = [
     "kb_qa_findings.py",
     "kb_qa_rounds.py",
     "kb_qa_rules.py",
+    "kb_qa_outcomes.py",
+    "kb_doc_hints.py",
     "kb_identity.py",
     "kb_identity_hook.py",
     "kb_logs.py",

@@ -93,7 +93,9 @@ SECRET_FILE_NAMES = (".qa_passkey", ".qa_secret", ".qa_passkey_arbiter")
 # Tools that walk directories, and flags that make other tools do so.
 _RECURSIVE_RE = re.compile(
     r"(?:^|[\s;&|(])(?:rg|find|tree|fd|du|robocopy|xcopy)(?:\.exe)?(?=\s|$)|\s-[A-Za-z]*[rR][A-Za-z]*(?=\s|$)"
-    r"|\s--recursive\b|\s-recurse\b|\s/s(?=\s|$)|\*\*", re.I)
+    # '**' is recursive as a path glob ('**/x', 'x/**'), not as Python/JS unpacking ('{**d}', 'f(**kw)', 'a ** 2').
+    r"|\s--recursive\b|\s-recurse\b|\s/s(?=\s|$)|(?:^|[\s'\"=:])\*\*(?=[\\/'\"])|[\\/]\*\*", re.I)
+_BARE_ROOT_RE = re.compile(r"(?:^|[\s(|;&])['\"]?[\\/]['\"]?(?=$|[\s;|&)])")
 _WRITE_RE = re.compile(
     r">{1,2}(?!&)\s*(?!/dev/null|\$null\b|nul\b)|\b(?:sed\s+-i|perl\s+-i|tee|set-content|add-content|out-file|clear-content|remove-item|move-item|copy-item"
     r"|rename-item|new-item|rm|mv|cp|del|erase|ren|move|copy|truncate|dd|chmod|chown|touch|git\s+(?:checkout|restore|rm|mv|apply))\b",
@@ -110,7 +112,9 @@ def _expand_env(s: str) -> str:
             return os.path.expanduser("~")
         return os.environ.get(name, os.environ.get(name.upper(), m.group(0)))
     s = _ENV_RE.sub(rep, s)
-    return re.sub(r"(?:(?<=^)|(?<=[\s'\"(=]))~(?=[\\/]|$|\s)", lambda _m: os.path.expanduser("~").replace("\\", "/"), s)
+    # '~' as a word, also inside '$(echo ~)' (C219 F4)
+    return re.sub(r"(?:(?<=^)|(?<=[\s'\"(=]))~(?=[\\/]|$|[\s)'\";|&`])",
+                  lambda _m: os.path.expanduser("~").replace("\\", "/"), s)
 
 
 def _command_variants(cmd: str) -> list[str]:
@@ -231,6 +235,13 @@ def _wildcard_hits_secret(resolved: str) -> bool:
     return bool(re.search(r"(?:^|/)agents$", parent, re.I) and (nrx.fullmatch("kb-qa.md") or nrx.fullmatch("kb-qa-arbiter.md")))
 
 
+def _dynamic_name_in_secret_dir(r: str) -> bool:
+    """A name filled in at run time ('xargs -I% cat ~/.kanban/%', '~/.kanban/$f', '{}') inside a secret folder (C219 F5)."""
+    parent, _, name = r.rstrip("/").rpartition("/")
+    return (any(ch in name for ch in "%${}`@")
+            and any(parent.lower() == d.lower() for d in _secret_dirs()))
+
+
 def _reaches_secret_dir(r: str, recursive: bool) -> bool:
     """A secret folder itself (a dir-level content read) or, when recursive, any folder above one."""
     low = r.lower().rstrip("/")
@@ -252,6 +263,8 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
                 return reason
         if extra and extra in variant.replace("\\", "/").lower():
             return "Direct shell access to KANBAN_BOARD_ROOT is forbidden; use Kanban MCP tools."
+        # Recursion is judged on the whole command: pipes, xargs and quotes can join a recursive tool in one
+        # place to a root named in another (C219 F1-F3).
         recursive = bool(_RECURSIVE_RE.search(variant))
         writes = bool(_WRITE_RE.search(variant))
         # Relative paths and cd: resolve against the working dir and every directory the command changes to.
@@ -264,8 +277,13 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
         if recursive and not roots and any(_reaches_secret_dir(b, True) for b in bases):
             # e.g. 'rg QA_PASSKEY' run from the home folder walks the working dir.
             return "A recursive search from here reaches the QA secret folder; run it on a narrower path."
+        # A bare '/' or '\' is the drive root only when written as its own word ('grep -r x /'); a '/' left over
+        # from splitting a sed expression or a quoted string is not a root.
+        bare_root_word = bool(_BARE_ROOT_RE.search(variant))
         for tok in tokens:
             if not _looks_like_path(tok) or tok.startswith("\\."):  # '\.qa_x' is a regex escape, not a path
+                continue
+            if tok in ("/", "\\") and not bare_root_word:
                 continue
             for base in bases:
                 r = _resolve(tok, base)
@@ -277,6 +295,8 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
                     return "Modifying the QA agent templates via shell is forbidden; a human edits them."
                 if _wildcard_hits_secret(r):
                     return f"Wildcard '{tok}' can match a QA secret or kb-qa.md; name the files you need instead."
+                if _dynamic_name_in_secret_dir(r):
+                    return f"'{tok}' builds a file name inside the QA secret folder at run time; name a literal file instead."
                 if _reaches_secret_dir(r, recursive):
                     return f"'{tok}' reaches the QA secret folder (directory read or recursive search); narrow the path."
     return None

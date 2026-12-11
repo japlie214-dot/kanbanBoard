@@ -7,8 +7,19 @@ description: "Central Kanban workflow. Load when creating, claiming, updating, r
 1. **Orient**: read `project.md` (repo identity, verify commands, feature index, gotchas) and `epic.md` (shared contracts).
 2. **Plan**: create a ticket with concrete outcome, scope, and runnable `## Prove` command. Keep steps flat unless a real fork or parallel lane exists (for branching syntax, read `DAG-SYNTAX.md`).
 3. **Build**: claim `build`, write **Ponytail** minimal code (preserve validation, error handling, security), and prove positive + **Pluto** negative cases at the matching test rung (`unit`, `integration`, `component`, `e2e`). Prefer no new test over a mock-only test.
-4. **Verify**: move to `verify`, link discoveries or proof in a **Case** (`kanban_case`) when useful, and spawn `kb-qa` (keep default model). A ticket kb-qa parked as `blocked` with `arbiter_required: true` (round cap reached) goes to `kb-qa-arbiter` instead; do not unblock it yourself to retry kb-qa. After an arbiter `final_fixes` decision, fix exactly the listed findings, then verify again. `human_required: true` means a person decides.
+4. **Verify**: move to `verify`, link discoveries or proof in a **Case** (`kanban_case`) when useful, and spawn `kb-qa` (keep default model). A ticket kb-qa parked as `blocked` with `arbiter_required: true` (round cap reached) goes to `kb-qa-arbiter` instead; do not unblock it yourself to retry kb-qa. After a kb-qa rejection, answer every blocking finding before moving back to verify: `kanban_update(finding_outcomes={"F1": {"outcome": "fixed"}, "F2": {"outcome": "disputed", "note": "why, with evidence"}})` (`wont_fix` also needs a note). Dispute only with evidence; a finding disputed again after kb-qa upheld it goes to the arbiter. After an arbiter `final_fixes` decision, fix exactly the listed findings, then verify again. `human_required: true` means a person decides.
 5. **Maintain**: retire obsolete tickets (`retire`; moves to `backlog`, auto-purges after 120d) and move cross-epic work with `rehome`.
+
+## Board documents
+Three files carry what tickets cannot. Read them before planning; write them at these moments (the tools also remind you).
+
+| File | What goes in | Who writes | When | Tool |
+|---|---|---|---|---|
+| `project.md` | What the repo is, verify commands (`## Verify`), feature index, gotchas | Worker | Project init; when an epic completes; when a gotcha costs a QA round | `kanban_doc(action="edit", project=...)` |
+| `epic.md` | One feature's outcome, shared contracts, scope edges | Worker | Epic creation (`epic_summary`/`epic_body`); when a contract changes; before `epic_complete` | `kanban_doc(action="edit", project=..., epic=...)` |
+| `QA.md` | Board House rules, Builder notes, Reviewer notes, `max_rounds` | Worker and kb-qa | Builder note: on move to verify, for a deliberate trade-off. Reviewer note: when kb-qa sees the same problem again | `kanban_doc(action="edit", name="qa", ticket=..., reason=..., edits=[...])` |
+
+Never weaken a House rule to pass your own ticket: kb-qa sees every QA.md edit and treats that as a P1 finding.
 
 ## Project Versioning (`V0.0.0`, `n - 1` Rule)
 - Tickets certified `done` while on `V2.0.0` belong to the next version (`V_next`).

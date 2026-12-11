@@ -28,6 +28,8 @@ import kb_history
 import kb_qa_findings
 import kb_qa_rounds
 import kb_qa_rules
+import kb_qa_outcomes
+import kb_doc_hints
 import json
 import os
 import re
@@ -1240,6 +1242,8 @@ def api_move(
     qa_actor: str = "kb-qa",
     arbiter: bool = False,
     human: bool = False,
+    pop_meta: Optional[tuple] = None,
+    set_meta: Optional[dict] = None,
 ) -> dict:
     new_status = normalize_status(new_status)
     if new_status not in VALID_STATUSES:
@@ -1352,6 +1356,14 @@ def api_move(
 
         # Gates 2, 3, 4: Physical Git Check, DAG Unbroken Path & Real Prove Command when moving to verify
         if new_status == "verify":
+            # T004: every blocking finding of the last structured kb-qa rejection needs the worker's answer first.
+            unanswered = kb_qa_outcomes.missing_outcomes(kb_history.read_history(full_ref(path, board), board))
+            if unanswered:
+                raise ValueError(
+                    f"Cannot move to 'verify': answer kb-qa's blocking finding(s) {', '.join(unanswered)} first with "
+                    "kanban_update(finding_outcomes={id: {outcome: fixed|disputed|wont_fix, note}}); "
+                    "disputed and wont_fix need a note of at least 20 characters."
+                )
             # Gate 4: Real Prove Command
             ok_prove, prove_msg = check_prove_command(body)
             if not ok_prove:
@@ -1415,6 +1427,10 @@ def api_move(
                 meta["qa_evidence_sha256"] = qa_evidence_sha256
             if qa_signature:
                 meta["qa_signature"] = qa_signature
+        # Flag changes that belong to this transition land in the same locked write (C210 F11).
+        for k in (pop_meta or ()):
+            meta.pop(k, None)
+        meta.update(set_meta or {})
 
         kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
@@ -1542,6 +1558,68 @@ def api_unclaim(ref: str, agent_id: str, board: Path) -> dict:
 
 
 def api_checkpoint(
+    ref: str,
+    checked_nodes: Optional[list[str]] = None,
+    files: Optional[list[str]] = None,
+    notes: Optional[str] = None,
+    board: Path = None,
+    node_proofs: Optional[dict[str, str]] = None,
+    skip_nodes: Optional[list[str]] = None,
+    skip_reason: str = "",
+    uncheck_nodes: Optional[list[str]] = None,
+    finding_outcomes: Optional[dict] = None,
+) -> dict:
+    """Checkpoint progress; with finding_outcomes, also answer the last kb-qa rejection's blocking findings (T004)."""
+    clean = None
+    if finding_outcomes is not None:
+        path = resolve_ref(ref, board)
+        if not path.exists():
+            raise FileNotFoundError(f"Ticket not found: {ref}")
+        status = normalize_status(parse_frontmatter(path.read_text(encoding="utf-8"))[0].get("status", "backlog"))
+        if status != "build":  # C215 F2/F5: answers belong to the rework round; refuse before any write
+            raise ValueError(f"finding_outcomes are recorded while the ticket is in build (it is '{status}').")
+        hist = kb_history.read_history(full_ref(path, board), board)
+        clean = kb_qa_outcomes.validate_outcomes(finding_outcomes, kb_qa_outcomes.open_blocking(hist))  # before any write
+    res = _checkpoint_core(ref, checked_nodes, files, notes, board, node_proofs, skip_nodes, skip_reason, uncheck_nodes)
+    if clean:
+        res.update(_record_finding_outcomes(ref, clean, board))
+    return res
+
+
+def _record_finding_outcomes(ref: str, clean: dict, board: Path) -> dict:
+    path = resolve_ref(ref, board)
+    fref = full_ref(path, board)
+    hist = kb_history.read_history(fref, board)
+    round_no = kb_qa_findings.next_round(hist) - 1
+    with board_lock(board):
+        meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+        status = normalize_status(meta.get("status", "build"))
+        owner = (meta.get("owner") or {}).get("agent") if isinstance(meta.get("owner"), dict) else None
+        def cell(t: str) -> str:  # one table cell: no pipes or line breaks
+            return str(t or "").replace("|", "/").replace("\r", " ").replace("\n", " ")
+        rows = "\n".join(f"| {fid} | {o['outcome']} | {cell(o.get('note'))} |" for fid, o in clean.items())
+        body = body.rstrip() + f"\n\n### Worker answers to QA round {round_no}\n| Finding | Outcome | Note |\n|---|---|---|\n{rows}\n"
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
+    kb_history.record_transition(fref, status, status, owner or "agent", board, note=f"answered {', '.join(clean)}",
+                                 extra={"event": kb_qa_outcomes.EVENT, "outcomes": clean, "qa_round": round_no})
+    out: dict = {"finding_outcomes": clean}
+    again = kb_qa_outcomes.second_disputes(hist, clean)
+    if again:
+        reason = f"{', '.join(again)} disputed again after kb-qa upheld it; the arbiter decides instead of another loop"
+        with board_lock(board):
+            meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+            if _id_list(meta.get("final_fixes")):
+                # C215 F1: re-disputing inside the arbiter's final round counts as that round failing, so the
+                # arbiter can escalate instead of parking the same dispute forever.
+                meta["final_fixes_failed"] = True
+                meta.pop("final_fixes", None)
+                kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
+        mark_arbiter_required(ref, reason, board)
+        out["arbiter_required_reason"] = reason
+    return out
+
+
+def _checkpoint_core(
     ref: str,
     checked_nodes: Optional[list[str]] = None,
     files: Optional[list[str]] = None,
@@ -2037,6 +2115,19 @@ def api_qa_start(ref: str, board: Path, arbiter: bool = False) -> dict:
             "edits_omitted": edits["omitted"],
         }
     _pin_qa_rules(path, board, rules.get("sha256"))
+    answers = kb_qa_outcomes.outcomes_since_last_verdict(hist)
+    if answers and not arbiter:
+        disputed = kb_qa_outcomes.disputed_since_last_verdict(hist)
+        out["worker_outcomes"] = {
+            "disputed": disputed,
+            "answers": answers,
+            "instruction": (
+                "Rule on every disputed finding first: pass rulings=[{id, ruling: upheld|withdrawn, note}] in approve "
+                "or reject (required; the note gives your evidence). Withdraw a finding when the worker is right; an "
+                "upheld dispute is still blocking, so approve is refused with one. Check that 'fixed' findings are "
+                "really fixed; a 'wont_fix' on a P0/P1 stays blocking unless its reason convinces you."
+            ) if disputed else "Check that 'fixed' findings are really fixed and weigh each 'wont_fix' reason.",
+        }
     out.update({
         "ref": fref,
         "path": str(path),
@@ -2112,6 +2203,7 @@ def api_qa_approve(
     workspace: Optional[str] = None,
     require_signature: Optional[bool] = None,
     findings: Optional[list] = None,
+    rulings: Optional[list] = None,
 ) -> dict:
     """Gate 5: Independent QA Approval with Process & Result Evidence Audit + HMAC Signature."""
     path = resolve_ref(ref, board)
@@ -2128,6 +2220,12 @@ def api_qa_approve(
     clean_findings = kb_qa_findings.validate_findings(findings) if findings is not None else None
     if clean_findings is not None:
         kb_qa_findings.check_verdict("approve", clean_findings)
+    hist_now = kb_history.read_history(full_ref(path, board), board)
+    clean_rulings = kb_qa_outcomes.with_keys(kb_qa_outcomes.validate_rulings(
+        rulings, [d["id"] for d in kb_qa_outcomes.disputed_since_last_verdict(hist_now)]), hist_now)
+    upheld = [r["id"] for r in clean_rulings if r["ruling"] == "upheld"]
+    if upheld:
+        raise ValueError(f"You upheld the dispute on {', '.join(upheld)}: it is still blocking, so reject instead of approve.")
 
     ws_root = workspace_root(workspace)
     ev_p = Path(evidence_path)
@@ -2220,7 +2318,7 @@ def api_qa_approve(
         caller_is_qa=True,
         qa_signature=qa_sig,
         qa_evidence_sha256=evidence_sha256,
-        history_extra=_qa_history_extra(round_no, "approve", clean_findings),
+        history_extra=_qa_history_extra(round_no, "approve", clean_findings, clean_rulings),
         require_qa_rules_sha=pinned,  # re-checked under board_lock (C197 F5)
     )
     burn_qa_nonce(path, board)
@@ -2233,10 +2331,12 @@ def api_qa_approve(
     return res
 
 
-def _qa_history_extra(round_no: int, verdict: str, findings: Optional[list]) -> dict:
+def _qa_history_extra(round_no: int, verdict: str, findings: Optional[list], rulings: Optional[list] = None) -> dict:
     extra: dict = {"qa_round": round_no, "verdict": verdict}
     if findings is not None:
         extra["findings"] = findings
+    if rulings:
+        extra["rulings"] = rulings  # T004: kb-qa's upheld/withdrawn on each disputed finding
     return extra
 
 
@@ -2287,6 +2387,7 @@ def api_qa_reject(
     board: Path,
     evidence_path: Optional[str] = None,
     findings: Optional[list] = None,
+    rulings: Optional[list] = None,
 ) -> dict:
     """Symmetric QA rejection: burns nonce, unchecks mandatory acceptance, records failure reason, returns ticket to build."""
     path = resolve_ref(ref, board)
@@ -2303,8 +2404,14 @@ def api_qa_reject(
     if clean_findings is not None:
         kb_qa_findings.check_verdict("reject", clean_findings)
 
-    round_no = kb_qa_findings.next_round(kb_history.read_history(full_ref(path, board), board))
+    hist_now = kb_history.read_history(full_ref(path, board), board)
+    round_no = kb_qa_findings.next_round(hist_now)
     max_rounds = kb_qa_rounds.board_settings(board)["max_rounds"]
+    # T004: rule on every disputed finding; an upheld dispute about intent goes to the arbiter.
+    clean_rulings = kb_qa_outcomes.with_keys(kb_qa_outcomes.validate_rulings(
+        rulings, [d["id"] for d in kb_qa_outcomes.disputed_since_last_verdict(hist_now)]), hist_now)
+    intent_disputes = kb_qa_outcomes.upheld_intent_disputes(
+        clean_rulings, {f["id"]: f for f in kb_qa_outcomes.open_blocking(hist_now)})
     final_ids = _id_list(parse_frontmatter(path.read_text(encoding="utf-8"))[0].get("final_fixes"))
     if final_ids:
         # The arbiter closed the list: only those findings, or a regression, may block this round.
@@ -2317,19 +2424,21 @@ def api_qa_reject(
                 f"final_fixes audit: blocking finding(s) {', '.join(stray)} are outside the arbiter's list "
                 f"({', '.join(final_ids)}) and not regressions; make them advisory (P2) or category 'regression'."
             )
-    at_cap = round_no >= max_rounds or bool(final_ids)
+    at_cap = round_no >= max_rounds or bool(final_ids) or bool(intent_disputes)
+    why = ("is a final_fixes audit" if final_ids else f"upholds the intent dispute on {', '.join(intent_disputes)}"
+           if intent_disputes else f"reaches max_rounds={max_rounds}")
     if at_cap and not kb_qa_rounds.has_intent_line(note):
         raise ValueError(
-            f"Round {round_no} {'is a final_fixes audit' if final_ids else f'reaches max_rounds={max_rounds}'}: this "
-            "rejection parks the ticket for the arbiter, so the note must include an 'Intent:' line saying whether "
-            "the diff still does what ## Outcome says."
+            f"Round {round_no} {why}: this rejection parks the ticket for the arbiter, so the note must include an "
+            "'Intent:' line saying whether the diff still does what ## Outcome says."
         )
 
-    cap_tag = ("[FINAL FIXES FAILED] " if final_ids else f"[ROUND CAP {round_no}/{max_rounds}] ") if at_cap else ""
+    cap_tag = ("[FINAL FIXES FAILED] " if final_ids else f"[INTENT DISPUTE {','.join(intent_disputes)}] "
+               if intent_disputes else f"[ROUND CAP {round_no}/{max_rounds}] ") if at_cap else ""
     full_note = f"[QA REJECTED] {cap_tag}{note.strip()}"
     if evidence_path:
         full_note += f" (evidence: {evidence_path})"
-    extra = _qa_history_extra(round_no, "reject", clean_findings)
+    extra = _qa_history_extra(round_no, "reject", clean_findings, clean_rulings)
     if at_cap:
         extra["arbiter_required"] = True
     _uncheck_mandatory_acceptance(path, board)
@@ -2364,7 +2473,7 @@ def mark_arbiter_required(ref: str, reason: str, board: Path) -> dict:
     if cur in ("done", "backlog"):
         raise ValueError(f"Cannot park a '{cur}' ticket for the arbiter.")
     res: dict = {"ref": full_ref(path, board), "arbiter_required": True}
-    if cur == "verify":
+    if cur in ("verify", "build"):
         res.update(api_move(ref, "blocked", f"[ARBITER REQUIRED] {reason}", board, caller_is_qa=True,
                             history_extra={"arbiter_required": True, "arbiter_trigger": reason}))
     with board_lock(board):
@@ -2597,22 +2706,18 @@ def api_human_decide(ref: str, decision: str, approver: str, reason: str, board:
     actor = f"human:{approver}"
     note = f"[HUMAN DECISION {decision.upper()} by {approver}] {reason}"
     extra = {"human_decision": decision, "approver": approver}
+    flags = ("human_required", "arbiter_required", "final_fixes", "final_fixes_failed")
     if decision == "approve":
         evidence_sha256 = hashlib.sha256(note.encode("utf-8")).hexdigest()
         secret = load_qa_secret()
         qa_sig = compute_qa_signature(full_ref(path, board), evidence_sha256, secret) if secret else None
+        # manual_approval/approved_by: same flat fields as api_manual_approve, so human_share counts it.
         res = api_move(ref, "done", note, board, caller_is_qa=True, qa_actor=actor, human=True,
-                       qa_signature=qa_sig, qa_evidence_sha256=evidence_sha256, history_extra=extra)
+                       qa_signature=qa_sig, qa_evidence_sha256=evidence_sha256, history_extra=extra,
+                       pop_meta=flags, set_meta={"manual_approval": True, "approved_by": approver})
     else:
-        res = api_move(ref, decision, note, board, caller_is_qa=True, qa_actor=actor, history_extra=extra)
-    with board_lock(board):
-        meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
-        for k in ("human_required", "arbiter_required", "final_fixes", "final_fixes_failed"):
-            meta.pop(k, None)
-        if decision == "approve":
-            meta["manual_approval"] = True  # same flat fields as api_manual_approve, so human_share counts it
-            meta["approved_by"] = approver
-        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
+        res = api_move(ref, decision, note, board, caller_is_qa=True, qa_actor=actor, history_extra=extra,
+                       pop_meta=flags)
     burn_qa_nonce(path, board)
     res["decision"] = decision
     return res
@@ -2829,6 +2934,9 @@ def api_lint(board: Path) -> dict:
         for d in deps:
             if d not in all_tickets:
                 errors.append(f"{ref}: depends on non-existent ticket '{d}'")
+
+    # T011: board documents that never grew past their skeleton.
+    warnings.extend(kb_doc_hints.lint_docs(board, parse_frontmatter))
 
     return {"errors": errors, "warnings": warnings}
 

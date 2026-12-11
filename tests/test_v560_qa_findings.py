@@ -20,6 +20,16 @@ import kb_history
 import kb_qa_findings as qf
 import kb_qa_metrics
 
+def answer_open_findings(ref, board):
+    """T004: a worker answers the last rejection's blocking findings before going back to verify."""
+    import kb_history
+    import kb_qa_outcomes
+    open_ids = kb_qa_outcomes.missing_outcomes(kb_history.read_history(kb.full_ref(kb.resolve_ref(ref, board), board), board))
+    status = kb.parse_frontmatter(kb.resolve_ref(ref, board).read_text(encoding="utf-8"))[0].get("status")
+    if open_ids and status == "build":  # answers belong to the rework round
+        kb.api_checkpoint(ref, board=board, finding_outcomes={i: {"outcome": "fixed"} for i in open_ids})
+
+
 GOOD = {
     "id": "F1", "severity": "P1", "category": "correctness", "file": "src/app.py", "line": 12,
     "summary": "Off-by-one drops the last item",
@@ -115,6 +125,7 @@ class FindingsFlowTests(unittest.TestCase):
     def _to_verify(self):
         kb.api_checkpoint(self.ref, checked_nodes=["A1", "A2"], node_proofs={"A1": "ran one", "A2": "ran two"},
                           files=["src/app.py"], board=self.board)
+        answer_open_findings(self.ref, self.board)
         kb.api_move(self.ref, "verify", "ready", self.board)
 
     def _ticket(self):
@@ -187,6 +198,7 @@ class FindingsFlowTests(unittest.TestCase):
         last = kb_history.read_history(self.ref, self.board)[-1]
         self.assertEqual((last["from"], last["to"]), ("verify", "blocked"))
         self.assertNotEqual(last["actor"], "kb-qa")
+        answer_open_findings(self.ref, self.board)
         kb.api_move(self.ref, "verify", "unblocked", self.board)
         self.assertEqual(kb.api_qa_start(self.ref, self.board)["qa_round"], 1)
         self.assertEqual(kb_qa_metrics.compute(self.board)["totals"]["tickets_audited"], 0)

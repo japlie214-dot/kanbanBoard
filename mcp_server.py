@@ -37,6 +37,8 @@ import kb_doc_store
 import kb_ergonomics
 import kb_history
 import kb_qa_metrics
+import kb_doc_hints
+import kb_qa_rules
 import kb_qa_otp
 import kb_version
 import kb_identity
@@ -44,7 +46,7 @@ import kb_epic
 import kb_logs
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "5.6.1"
+SERVER_VERSION = "5.6.2"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({
@@ -169,6 +171,7 @@ TOOLS = [
                 "skip_nodes": {"type": "array", "items": {"type": "string"}, "description": "Node IDs to mark skipped (- [-]) for untaken if/else or optional branches"},
                 "skip_reason": {"type": "string", "description": "Branch decision reason recorded when skipping nodes"},
                 "uncheck_nodes": {"type": "array", "items": {"type": "string"}, "description": "Node IDs to reset back to pending (- [ ])"},
+                "finding_outcomes": {"type": "object", "description": "After a kb-qa rejection: answer each blocking finding before moving back to verify. {\"F1\": {\"outcome\": \"fixed|disputed|wont_fix\", \"note\": \"...\"}}; disputed and wont_fix need a note (>= 20 chars) saying why. kb-qa rules on disputes next round; a finding disputed again after kb-qa upheld it goes to kb-qa-arbiter."},
                 "files": {"type": "array", "items": {"type": "string"}, "description": "List of files modified for this ticket"},
                 "notes": {"type": "string", "description": "Progress or handover notes (automatically renews lease)"},
                 "attach_file": {"type": "string", "description": "Workspace-relative path of file to attach"},
@@ -237,6 +240,7 @@ TOOLS = [
                     "description": "Structured findings for approve/reject (omitting is deprecated in 5.6, required from 5.7). Each: {id 'F1'.., severity P0|P1|P2, category correctness|security|outcome|test-fidelity|regression|standards, file, line (0 = whole file), summary (<=200 chars), failure_scenario (concrete input -> wrong result), pre_existing (bool), group (optional pattern key)}. reject needs >=1 P0/P1 that is not pre_existing; approve may carry only P2 or pre_existing findings; every finding id must appear in the approve evidence report.",
                     "items": {"type": "object"}
                 },
+                "rulings": {"type": "array", "items": {"type": "object"}, "description": "approve/reject: required when the worker disputed findings (start response worker_outcomes.disputed): [{id, ruling: upheld|withdrawn, note}] for each; an upheld dispute blocks approve; an upheld dispute on a category 'outcome' finding parks the ticket for kb-qa-arbiter"},
                 "evidence_path": {"type": "string", "description": "Path to QA evidence markdown report (required for approve, optional for reject)"},
                 "note": {"type": "string", "description": "Certification summary (approve) or failure reason (reject)"},
                 "workspace": {"type": "string", "description": "Optional target repository root for resolving relative evidence_path"}
@@ -380,6 +384,21 @@ def _qa_round_line(res: dict) -> str:
     return line
 
 
+def _reviewer_note_hint(ref: str, findings: Any, board: Path) -> Optional[str]:
+    """T011: after a rejection, ask kb-qa for a Reviewer note when the project keeps failing on the same category."""
+    try:
+        cats = [str(f.get("category")) for f in (findings or []) if isinstance(f, dict)
+                and f.get("severity") in ("P0", "P1") and not f.get("pre_existing")]
+        if not cats:
+            return None
+        project = ref.split("/", 1)[0]
+        counts = kb_qa_metrics.compute(board, project=project)["totals"].get("reject_categories") or {}
+        qa = kb_qa_rules.read(board)
+        return kb_doc_hints.reviewer_note_hint(project, counts, cats, qa.get("text") or "")
+    except Exception:  # a hint must never break the verdict response
+        return None
+
+
 def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str = "work"):
     allowed = QA_TOOL_NAMES if mode == "qa" else WORK_TOOL_NAMES
     if name not in allowed:
@@ -449,9 +468,9 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 errors = lint_res.get("errors", [])
                 warnings = lint_res.get("warnings", [])
                 if not errors and not warnings:
-                    text = "Lint: OK (no errors or warnings)"
+                    text = "Lint: 0 error(s), 0 warning(s) - OK"
                 else:
-                    lines = []
+                    lines = [f"Lint: {len(errors)} error(s), {len(warnings)} warning(s)"]
                     if errors:
                         lines.append(f"ERRORS ({len(errors)}):")
                         for e in errors:
@@ -612,6 +631,8 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 text += "\n[QA Session Nonce generated for verify state. Ready for kb-qa]."
             if res.get("history_warning"):
                 text += f"\nWARNING: {res['history_warning']}"
+            if res.get("to") == "verify":
+                text += "\n" + kb_doc_hints.builder_note_hint(res["ref"], kb_qa_rules.qa_path(board).is_file())
             send_tool_result(req_id, text)
 
         # Tool 4: kanban_update
@@ -637,7 +658,8 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 det_res = kb.api_detach(ref, detach_file, board)
                 results.append(f"Detached {det_res['detached']}")
 
-            if checked_nodes or skip_nodes or uncheck_nodes or files or notes or not (attach_file or detach_file):
+            finding_outcomes = args.get("finding_outcomes")
+            if checked_nodes or skip_nodes or uncheck_nodes or files or notes or finding_outcomes or not (attach_file or detach_file):
                 cp_res = kb.api_checkpoint(
                     ref,
                     checked_nodes=checked_nodes,
@@ -648,8 +670,14 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                     skip_nodes=skip_nodes,
                     skip_reason=skip_reason,
                     uncheck_nodes=uncheck_nodes,
+                    finding_outcomes=finding_outcomes,
                 )
                 results.append(f"Checkpoint saved for {cp_res['ref']}. Lease renewed.")
+                if cp_res.get("finding_outcomes"):
+                    results.append("Answered QA findings: " + ", ".join(
+                        f"{k}={v['outcome']}" for k, v in cp_res["finding_outcomes"].items()))
+                if cp_res.get("arbiter_required_reason"):
+                    results.append(f"Parked for kb-qa-arbiter: {cp_res['arbiter_required_reason']}")
                 if cp_res.get("files"):
                     results.append(f"Tracked Files: {', '.join(cp_res['files'])}")
                 if cp_res.get("ready_nodes") is not None:
@@ -781,6 +809,7 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                     board,
                     workspace=workspace,
                     findings=args.get("findings"),
+                    rulings=args.get("rulings"),
                 )
                 sig_note = f"\nHMAC Signature: {res['qa_signature'][:16]}..." if res.get("qa_signature") else ""
                 text = (
@@ -797,8 +826,12 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 if not qa_nonce or not note:
                     send_tool_result(req_id, "Error: action='reject' requires 'qa_nonce' and 'note'.", is_error=True)
                     return
-                res = kb.api_qa_reject(ref, qa_nonce, note, board, evidence_path=evidence_path, findings=args.get("findings"))
+                res = kb.api_qa_reject(ref, qa_nonce, note, board, evidence_path=evidence_path, findings=args.get("findings"),
+                                       rulings=args.get("rulings"))
                 text = f"REJECTED: {res['ref']} returned {res['from']} -> {res['to']}\nReason: {res['note']}" + _qa_round_line(res)
+                hint = _reviewer_note_hint(res["ref"], args.get("findings"), board)
+                if hint:
+                    text += "\n" + hint
                 send_tool_result(req_id, text)
             else:
                 send_tool_result(req_id, f"Unknown kanban_qa action: {action}. Must be 'start', 'approve', 'reject' or 'arbitrate'.", is_error=True)
@@ -946,6 +979,8 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                     return
                 target_state = "completed" if action == "epic_complete" else "active"
                 res = kb_epic.set_epic_state(board, proj, ep, target_state)
+                if target_state == "completed":
+                    res["next_step"] = kb_doc_hints.epic_complete_hint(proj, ep)
                 send_tool_result(req_id, json.dumps(res, indent=2))
             elif action == "identity_delete":
                 if not proj:

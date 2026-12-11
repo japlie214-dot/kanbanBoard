@@ -22,3 +22,12 @@ version_updated_at: 2026-12-04T02:15:05Z
 3. **Multi-Agent Coordination & Leases**: Ownership is tracked with automatic lease expiration and takeover mechanisms.
 4. **Living Documentation Stewardship**: Continual synchronization between code reality and project charters/epic specs.
 5. **Real-time Observability**: Zero-latency loopback web dashboard with instant `__INITIAL_DATA__` hydration and responsive ticket inspector.
+
+## Verify
+Run from the repo root (`C:\Projects\kanbanBoard`):
+```bash
+python -m pytest tests -q        # full suite; expect 0 failed
+python package.py                # rebuilds dist/kanbanBoard.plugin
+claude plugin validate .         # passes (one known warning: CLAUDE.md at the plugin root)
+```
+Tests use temp boards and set `KANBAN_TEST_AUTO_CONFIRM=1`, `KANBAN_QA_SECRET=''` and `KANBAN_QA_SECRET_FILE` to a temp path; they never touch the live board, passkeys or settings.

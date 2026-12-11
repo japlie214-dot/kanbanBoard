@@ -23,6 +23,16 @@ import kb_qa_metrics
 import kb_qa_otp
 import kb_qa_rules
 
+def answer_open_findings(ref, board):
+    """T004: a worker answers the last rejection's blocking findings before going back to verify."""
+    import kb_history
+    import kb_qa_outcomes
+    open_ids = kb_qa_outcomes.missing_outcomes(kb_history.read_history(kb.full_ref(kb.resolve_ref(ref, board), board), board))
+    status = kb.parse_frontmatter(kb.resolve_ref(ref, board).read_text(encoding="utf-8"))[0].get("status")
+    if open_ids and status == "build":  # answers belong to the rework round
+        kb.api_checkpoint(ref, board=board, finding_outcomes={i: {"outcome": "fixed"} for i in open_ids})
+
+
 F1 = {"id": "F1", "severity": "P1", "category": "correctness", "file": "src/app.py", "line": 3,
       "summary": "Wrong total", "failure_scenario": "cart of 2 items -> total of 1 item"}
 F9 = dict(F1, id="F9", summary="Unrelated nit raised late", file="src/util.py")
@@ -62,6 +72,7 @@ class ArbiterFlowTests(unittest.TestCase):
     def _submit(self):
         kb.api_checkpoint(self.ref, checked_nodes=["A1", "A2"], node_proofs={"A1": "ran one", "A2": "ran two"},
                           files=["src/app.py"], board=self.board)
+        answer_open_findings(self.ref, self.board)
         kb.api_move(self.ref, "verify", "ready", self.board)
 
     def _park(self, findings=(F1,)):
