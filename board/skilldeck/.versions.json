@@ -92,5 +92,15 @@
       "ticket_count": 4
     }
   ],
-  "last_nudge": null
+  "last_nudge": {
+    "cluster_tickets": [
+      "skilldeck/v060-marketplace/T001",
+      "skilldeck/v060-marketplace/T002",
+      "skilldeck/v060-marketplace/T003"
+    ],
+    "cluster_size": 3,
+    "total_pending": 15,
+    "trigger": "scattered_total",
+    "nudged_at": "2026-12-10T07:37:44Z"
+  }
 }

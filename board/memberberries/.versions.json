@@ -85,11 +85,22 @@
       "memberberries/release/T077",
       "memberberries/release/T078",
       "memberberries/release/T079",
-      "memberberries/release/T081"
+      "memberberries/release/T081",
+      "memberberries/release/T082",
+      "memberberries/release/T083",
+      "memberberries/release/T084",
+      "memberberries/release/T085",
+      "memberberries/release/T086",
+      "memberberries/release/T087",
+      "memberberries/release/T088",
+      "memberberries/release/T090",
+      "memberberries/release/T091",
+      "memberberries/release/T092",
+      "memberberries/release/T093"
     ],
-    "cluster_size": 35,
-    "total_pending": 35,
+    "cluster_size": 46,
+    "total_pending": 46,
     "trigger": "cluster",
-    "nudged_at": "2026-12-08T03:45:49Z"
+    "nudged_at": "2026-12-10T07:37:42Z"
   }
 }

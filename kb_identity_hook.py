@@ -274,7 +274,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         board=Path(args.board) if args.board else None,
         harness=args.harness,
     )
-    sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
+    # ASCII-only JSON: Windows pipes default to cp1252, which cannot encode arrows etc.
+    sys.stdout.write(json.dumps(out) + "\n")
     return 0
 
 

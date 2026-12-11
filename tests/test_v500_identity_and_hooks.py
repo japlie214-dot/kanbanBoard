@@ -303,7 +303,7 @@ class TestIdentityCoreAndHooks(unittest.TestCase):
         try:
             with urlopen(f"{base}/health") as r:
                 health = json.loads(r.read().decode("utf-8"))
-            self.assertIn(health["version"], ("5.0.0", "5.1.0", "5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3", "5.5.4"))
+            self.assertIn(health["version"], ("5.0.0", "5.1.0", "5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3", "5.5.4", "5.5.5"))
 
             with urlopen(f"{base}/identity/kanban-system") as r:
                 self.assertEqual(r.status, 200)
@@ -324,6 +324,49 @@ class TestIdentityCoreAndHooks(unittest.TestCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_07_hook_stdout_survives_cp1252_console(self):
+        """Windows pipes default to cp1252: non-ASCII identity text must not crash the hook."""
+        import os
+        repo = self.base / "cp1252-repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@t.local"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Tester"], check=True)
+        (repo / "README.md").write_text("hi\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True)
+        root_sha = subprocess.run(
+            ["git", "-C", str(repo), "rev-list", "--max-parents=0", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        (self.board / "kanban-system" / ".project.json").write_text(
+            json.dumps({"root_commit": root_sha}), encoding="utf-8"
+        )
+        soul = "Fact \u2192 Constraint \u2194 Next Move."
+        kb_identity.identity_write(self.board, "kanban-system", files=[{"rel_path": "SOUL.md", "content": soul}])
+
+        env = dict(os.environ, PYTHONIOENCODING="cp1252")
+        env.pop("PYTHONUTF8", None)
+        proc = subprocess.run(
+            [sys.executable, "-S", str(ROOT / "kb_identity_hook.py"), "--layer", "soul",
+             "--board", str(self.board), "--harness", "cc"],
+            input=json.dumps({"cwd": str(repo), "source": "compact", "hook_event_name": "SessionStart"}).encode("ascii"),
+            capture_output=True, env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+        proc.stdout.decode("ascii")  # pure ASCII on the wire
+        out = json.loads(proc.stdout)
+        self.assertIn(soul, out["hookSpecificOutput"]["additionalContext"])
+
+        # Pluto: the unpatched ensure_ascii=False write really does crash on cp1252.
+        bad = subprocess.run(
+            [sys.executable, "-S", "-c",
+             "import json,sys; sys.stdout.write(json.dumps({'t': '\\u2192'}, ensure_ascii=False))"],
+            capture_output=True, env=env,
+        )
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn(b"UnicodeEncodeError", bad.stderr)
 
 
 if __name__ == "__main__":
