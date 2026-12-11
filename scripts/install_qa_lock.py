@@ -113,10 +113,13 @@ STALE_CLAUDE_DENY_RULES = {
     "Write(**/.kanban/board/**)",
 }
 
-# Exact tool name only: lets kb-qa's kanban_qa calls skip auto mode's safety check.
-# The guard hook still limits the tool to kb-qa, and the server still checks the passkey.
+# Exact tool names only, so these calls skip auto mode's safety check:
+# - kanban_qa: the guard hook still limits it to kb-qa, and the server still checks the passkey.
+# - kanban_doc: reads/edits project.md, epic.md and the board QA.md notebook; QA.md changes are
+#   attributed (ticket + reason), logged, and shown to kb-qa, which treats a weakening edit as a finding.
 CLAUDE_ALLOW_RULES = [
     "mcp__plugin_kanban-board_kanban__kanban_qa",
+    "mcp__plugin_kanban-board_kanban__kanban_doc",
 ]
 
 

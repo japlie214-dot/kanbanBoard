@@ -467,7 +467,7 @@ def identity_write(
     saved: List[str] = []
     for target, clean_rel, final_text in staged_targets:
         target.parent.mkdir(parents=True, exist_ok=True)
-        kb_fs.atomic_write_text(target, final_text)
+        kb_fs.atomic_write_text(target, final_text, newline="\n")
         saved.append(clean_rel)
 
     return {

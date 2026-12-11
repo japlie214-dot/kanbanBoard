@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """kb_qa_metrics.py - Read-only QA loop metrics for a Kanban board (v5.6 T002a).
 
-A QA *round* is one kb-qa verdict: a `verify -> done` (approve) or
-`verify -> build|blocked` (reject) transition recorded with actor `kb-qa`
-in `board/.history/`. Human approvals bypass the history log, so they are
+A QA *round* is one kb-qa verdict, as recognised by
+`kb_qa_findings.is_qa_verdict`: an entry with an explicit verdict (5.6+), or an
+older `verify -> done` by kb-qa or `verify -> build` with the "[QA REJECTED]"
+note. A worker moving a ticket out of verify is not a round. Human approvals bypass the history log, so they are
 read from the ticket's `manual_approval` frontmatter instead.
 
 Nothing here writes to the board. `--write-baseline` writes a JSON snapshot
@@ -25,9 +26,9 @@ if str(ROOT) not in sys.path:
 
 import kb
 import kb_history
+import kb_qa_findings
 
 QA_ACTOR = "kb-qa"
-REJECT_TARGETS = ("build", "blocked")
 SCHEMA_VERSION = 1
 
 
@@ -51,13 +52,17 @@ def qa_rounds(history: Iterable[dict]) -> list[dict]:
     """Return the kb-qa verdicts in a ticket's history, oldest first."""
     rounds = []
     for e in history:
-        if e.get("actor") != QA_ACTOR or e.get("from") != "verify":
-            continue
-        to = e.get("to")
-        if to == "done":
+        verdict = kb_qa_findings.is_qa_verdict(e, QA_ACTOR)
+        if verdict == "approve":
             rounds.append({"ts": e.get("ts"), "verdict": "approve"})
-        elif to in REJECT_TARGETS:
-            rounds.append({"ts": e.get("ts"), "verdict": "reject"})
+        elif verdict == "reject":
+            findings = e.get("findings")
+            if isinstance(findings, list):
+                cats = sorted({str(f.get("category")) for f in findings
+                               if isinstance(f, dict) and f.get("severity") in ("P0", "P1") and not f.get("pre_existing")})
+            else:
+                cats = []
+            rounds.append({"ts": e.get("ts"), "verdict": "reject", "categories": cats or ["unstructured"]})
     return rounds
 
 
@@ -87,10 +92,18 @@ def ticket_metrics(ref: str, history: list[dict], meta: dict, since: Optional[da
         "project": ref.split("/", 1)[0],
         "rounds": len(rounds),
         "rejections": sum(1 for r in rounds if r["verdict"] == "reject"),
+        "reject_categories": [c for r in rounds if r["verdict"] == "reject" for c in r["categories"]],
         "rounds_to_pass": rounds_to_pass,
         "outcome": outcome,
         "status": meta.get("status"),
     }
+
+
+def _count(items: Iterable[str]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for c in items:
+        out[c] = out.get(c, 0) + 1
+    return dict(sorted(out.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
 def _summary(rows: list[dict]) -> dict:
@@ -120,8 +133,8 @@ def _summary(rows: list[dict]) -> dict:
             "histogram": histogram,
         },
         "human_share": round(len(manual) / finished, 3) if finished else None,
-        # Rejections carry free-text notes until structured findings (T001) land.
-        "reject_categories": {"unstructured": total_rejections} if total_rejections else {},
+        # Blocking-finding categories per rejection; rejections without structured findings count as "unstructured".
+        "reject_categories": _count(c for r in rows for c in r.get("reject_categories", [])),
     }
 
 

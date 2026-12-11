@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import kb_doc_store
+import kb_fs
 import kb_stack_diagram
 import kb_version
 
@@ -193,5 +194,5 @@ def apply_stack_diagram_if_present(board: Path, project: str, slug: str, diagram
     frag = kb_stack_diagram.render_stack_diagram_fragment(diagram_spec, board=board)
     sec_dir = kb_doc_store.doc_root(board, project) / "sections" / clean_slug
     sec_dir.mkdir(parents=True, exist_ok=True)
-    (sec_dir / "diagram.html").write_text(frag, encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(sec_dir / "diagram.html", frag, newline="\n")
     return True

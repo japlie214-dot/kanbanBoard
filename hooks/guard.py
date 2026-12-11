@@ -3,10 +3,14 @@
 
 Enforces three physical invariants:
   1. Claude Code / Desktop: only the 'kb-qa' subagent (`agent_type == "kb-qa"`) may invoke `kanban_qa`.
-  2. Both Claude & Antigravity: NO agent may read or modify protected Kanban paths (`board/`, `.qa_nonces`,
-     `.qa_secret`, `.qa_passkey`, or `kb-qa.md`), so only the host-spawned `kb-qa` subagent holds `QA_PASSKEY`.
-  3. No agent may use shell commands (`Bash` / `run_command`) to tamper with `board/`, secrets/passkeys,
-     `kb-qa.md`, `kb.py qa`, or spoof human approval on port `7890`.
+  2. Both Claude & Antigravity: NO agent may modify `board/` with file tools, or read/search `.qa_nonces`,
+     `.qa_secret`, `.qa_passkey` or `kb-qa.md`, so only the host-spawned `kb-qa` subagent holds `QA_PASSKEY`.
+     (Reading board/ with Read/Grep/Glob is allowed: tickets are not secret; changes go through MCP tools.)
+  3. No agent may use shell commands (`Bash`, `PowerShell`, `run_command`) to touch `board/`, secrets/passkeys,
+     `kb-qa.md`, `kb.py qa`, or spoof human approval on port `7890`. Commands are de-obfuscated first
+     (backticks, quote concatenation, env vars, ~, -EncodedCommand, relative paths, cd, wildcards).
+     This is a text check and cannot be complete against every shell trick; the passkey on the server
+     and Rule 1 remain the real certification lock.
 """
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ import sys
 # Only the user-level agent (~/.claude/agents/kb-qa.md, rendered by kb_qa_otp --sync). The plugin
 # ships no agent of its own, so a plugin-namespaced "kanban-board:kb-qa" is not a QA agent.
 QA_AGENT_TYPES = {"kb-qa"}
+SHELL_TOOLS = {"Bash", "PowerShell"}
 
 PROTECTED_PATH_PATTERNS = [
     re.compile(r"(?:^|[\\/])kanbanboard[\\/]board(?:[\\/]|$)", re.I),
@@ -39,14 +44,14 @@ PROTECTED_CMD_PATTERNS = [
     (re.compile(r"\bkb\.py\b[^\n]*\bqa[_-]?(?:start|approve|reject)\b", re.I), "QA approval via kb.py CLI is forbidden."),
     (re.compile(r"\bapi_(?:manual_approve|qa_(?:start|approve|reject))\b", re.I), "Direct invocation of QA or manual approval Python APIs via shell is forbidden."),
     (re.compile(r"(?:127\.0\.0\.1|localhost):789\d|manual[-_]?approve", re.I), "Calling the human web viewer approval endpoint via shell is forbidden."),
-    (re.compile(r"\.qa_nonces\b", re.I), "Reading or modifying .qa_nonces via shell is forbidden."),
-    (re.compile(r"\.qa_secret\b", re.I), "Reading or modifying .qa_secret via shell is forbidden."),
-    (re.compile(r"\.qa_passkey\b", re.I), "Reading or modifying .qa_passkey via shell is forbidden."),
+    # Secret files, kb-qa.md and board/ are checked as resolved paths in check_command, not as bare words,
+    # so 'git diff -- templates/kb-qa.md' or a grep for a secret's name in the source is not blocked.
     (re.compile(r"\b(?:load_passkey|ensure_and_inject_passkey|rotate_passkey|write_passkey|generate_passkey|inject_passkey_into_agent_file|passkey_file)\b", re.I), "Direct invocation of kb_qa_otp passkey helpers via shell is forbidden."),
     (re.compile(r"(?:\bimport\s+kb_qa_otp\b|\bfrom\s+kb_qa_otp\b|__import__\(\s*['\"]kb_qa_otp|kb_qa_otp\.py\s+--|\bpython\S*\s+(?:-\S+\s+)*\S*install_qa_lock\.py)", re.I), "Agents may not run kb_qa_otp or install_qa_lock.py; a human sets up the QA passkey."),
-    (re.compile(r"kb-qa\.md\b", re.I), "Reading or modifying kb-qa.md via shell is forbidden (protects QA_PASSKEY OTP)."),
     (re.compile(r"(?:kanbanboard[\\/]board|\.kanban[\\/]board)", re.I), "Direct shell access to the centralized Kanban board directory is forbidden; use Kanban MCP tools."),
 ]
+
+BOARD_PATH_PATTERNS = PROTECTED_PATH_PATTERNS[:2]
 
 
 def _extra_protected_board_root() -> str:
@@ -64,6 +69,19 @@ def is_protected_path(raw_path: str) -> bool:
     return any(p.search(norm) for p in PROTECTED_PATH_PATTERNS)
 
 
+def protected_write_message(target: str) -> str:
+    if re.search(r"(?:^|[\\/])QA\.md$", target or "", re.I):
+        return (
+            f"BLOCKED: '{target}' is the board's QA notebook; change it with "
+            "kanban_doc(action='edit', name='qa', ticket=<ref>, reason=..., edits=[{old_str, new_str}]) "
+            "so the edit is attributed and kb-qa can see it."
+        )
+    return (
+        f"BLOCKED: Direct file modification of '{target}' is forbidden. "
+        "Use Kanban MCP tools for ticket state changes."
+    )
+
+
 def is_protected_read_path(raw_path: str) -> bool:
     if not raw_path:
         return False
@@ -71,15 +89,195 @@ def is_protected_read_path(raw_path: str) -> bool:
     return any(p.search(norm) for p in PROTECTED_READ_PATTERNS)
 
 
-def check_command(cmd: str) -> str | None:
+SECRET_FILE_NAMES = (".qa_passkey", ".qa_secret")
+# Tools that walk directories, and flags that make other tools do so.
+_RECURSIVE_RE = re.compile(
+    r"(?:^|[\s;&|(])(?:rg|find|tree|fd|du|robocopy|xcopy)(?:\.exe)?(?=\s|$)|\s-[A-Za-z]*[rR][A-Za-z]*(?=\s|$)"
+    r"|\s--recursive\b|\s-recurse\b|\s/s(?=\s|$)|\*\*", re.I)
+_WRITE_RE = re.compile(
+    r">{1,2}(?!&)\s*(?!/dev/null|\$null\b|nul\b)|\b(?:sed\s+-i|perl\s+-i|tee|set-content|add-content|out-file|clear-content|remove-item|move-item|copy-item"
+    r"|rename-item|new-item|rm|mv|cp|del|erase|ren|move|copy|truncate|dd|chmod|chown|touch|git\s+(?:checkout|restore|rm|mv|apply))\b",
+    re.I)
+_CD_RE = re.compile(r"(?:^|[;&|\n]\s*|\s)(?:cd|chdir|pushd|set-location|push-location|sl)\s+(['\"]?)([^;&|\n'\"]+)\1", re.I)
+_ENC_RE = re.compile(r"\s-(?:e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+['\"]?([A-Za-z0-9+/=]{8,})", re.I)
+_ENV_RE = re.compile(r"\$env:([A-Za-z_][A-Za-z0-9_]*)|\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}|%([A-Za-z_][A-Za-z0-9_]*)%|\$([A-Za-z_][A-Za-z0-9_]*)", re.I)
+
+
+def _expand_env(s: str) -> str:
+    def rep(m: "re.Match[str]") -> str:
+        name = next(g for g in m.groups() if g)
+        if name.upper() == "HOME":
+            return os.path.expanduser("~")
+        return os.environ.get(name, os.environ.get(name.upper(), m.group(0)))
+    s = _ENV_RE.sub(rep, s)
+    return re.sub(r"(?:(?<=^)|(?<=[\s'\"(=]))~(?=[\\/]|$|\s)", lambda _m: os.path.expanduser("~").replace("\\", "/"), s)
+
+
+def _command_variants(cmd: str) -> list[str]:
+    """The command as written plus de-obfuscated forms: PowerShell backtick escapes and string
+    concatenation removed, env vars and ~ expanded, -EncodedCommand payloads decoded."""
+    out = [cmd]
+    flat = cmd.replace("`", "")
+    flat = re.sub(r"['\"]\s*\+\s*['\"]", "", flat)  # 'kanban'+'Board' -> kanbanBoard
+    flat = _expand_env(flat)
+    out.append(flat)
+    out.append(re.sub(r"['\"()]", "", flat))
+    for m in _ENC_RE.finditer(" " + cmd):
+        try:
+            import base64
+            out.append(base64.b64decode(m.group(1)).decode("utf-16-le", errors="ignore"))
+        except (ValueError, TypeError):
+            continue
+    return out
+
+
+def _path_tokens(cmd: str) -> list[str]:
+    toks = re.split(r"[\s;&|<>,()=]+", cmd)
+    return [t.strip("'\"") for t in toks if t.strip("'\"")]
+
+
+def _looks_like_path(tok: str) -> bool:
+    return bool(re.search(r"[\\/]", tok) or tok.startswith((".", "~")) or re.search(r"\.[A-Za-z0-9]{1,6}$", tok)
+                or any(ch in tok for ch in "*?"))
+
+
+def _resolve(tok: str, base: str) -> str:
+    p = tok.replace("\\", "/")
+    if not (re.match(r"^[A-Za-z]:/", p) or p.startswith("/")):
+        p = base.rstrip("/") + "/" + p
+    p = os.path.normpath(p)
+    if not any(ch in p for ch in "*?["):
+        try:
+            if os.path.exists(p):
+                p = os.path.realpath(p)  # expands 8.3 short names (KANBAN~1) and links
+        except (OSError, ValueError):
+            pass
+    return p.replace("\\", "/")
+
+
+def _home() -> str:
+    return os.path.expanduser("~").replace("\\", "/").rstrip("/")
+
+
+def _secret_files() -> list[str]:
+    h = _home()
+    files = [h + "/.claude/agents/kb-qa.md", h + "/.gemini/config/agents/kb-qa.md",
+             h + "/.kanban/.qa_passkey", h + "/.kanban/.qa_secret"]
+    for env in ("KANBAN_QA_PASSKEY_FILE", "KANBAN_QA_SECRET_FILE"):
+        v = os.environ.get(env, "").strip()
+        if v:
+            files.append(os.path.normpath(os.path.expanduser(v)).replace("\\", "/"))
+    return files
+
+
+def _secret_dirs() -> list[str]:
+    return sorted({f.rsplit("/", 1)[0] for f in _secret_files()})
+
+
+def _is_secret_path(r: str) -> bool:
+    low = r.lower().rstrip("/")
+    name = low.rsplit("/", 1)[-1]
+    return (name in SECRET_FILE_NAMES or "/.qa_nonces/" in low + "/"
+            or bool(re.search(r"(?:^|/)agents/kb-qa\.md$", low))
+            or low in {f.lower() for f in _secret_files()})
+
+
+def _is_board_path(r: str) -> bool:
+    extra = _extra_protected_board_root()
+    low = r.lower()
+    if extra and (low == extra or low.startswith(extra + "/")):
+        return True
+    return any(p.search(r) for p in BOARD_PATH_PATTERNS)
+
+
+def _glob_re(pat: str) -> "re.Pattern[str]":
+    """Glob -> regex where * and ? stay inside one path segment and ** crosses segments.
+
+    Errs toward matching: {a,b} alternatives become 'anything in this segment' and a [...] class
+    becomes 'any one character', so a brace or class glob is never taken to exclude a secret."""
+    out, i = [], 0
+    while i < len(pat):
+        c = pat[i]
+        if pat.startswith("**", i):
+            out.append(".*")
+            i += 2
+            continue
+        if c == "{":
+            j = pat.find("}", i)
+            out.append("[^/]*")
+            i = len(pat) if j < 0 else j + 1
+            continue
+        if c == "[":
+            j = pat.find("]", i + 1)
+            out.append("[^/]")
+            i = len(pat) if j < 0 else j + 1
+            continue
+        out.append("[^/]*" if c == "*" else "[^/]" if c == "?" else re.escape(c))
+        i += 1
+    return re.compile("".join(out), re.I)
+
+
+def _wildcard_hits_secret(resolved: str) -> bool:
+    if not any(ch in resolved for ch in "*?[{"):
+        return False
+    rx = _glob_re(resolved)
+    if any(rx.fullmatch(f) for f in _secret_files()):
+        return True
+    parent, _, name = resolved.rpartition("/")
+    nrx = _glob_re(name)
+    if "qa_" in name.lower() and any(nrx.fullmatch(s) for s in SECRET_FILE_NAMES + (".qa_nonces",)):
+        return True  # a secret name pattern in any home or board folder
+    return bool(re.search(r"(?:^|/)agents$", parent, re.I) and nrx.fullmatch("kb-qa.md"))
+
+
+def _reaches_secret_dir(r: str, recursive: bool) -> bool:
+    """A secret folder itself (a dir-level content read) or, when recursive, any folder above one."""
+    low = r.lower().rstrip("/")
+    for d in _secret_dirs():
+        dl = d.lower()
+        if low == dl or (recursive and dl.startswith(low + "/")):
+            return True
+    return False
+
+
+def check_command(cmd: str, cwd: str | None = None) -> str | None:
     if not cmd:
         return None
-    for pat, reason in PROTECTED_CMD_PATTERNS:
-        if pat.search(cmd):
-            return reason
+    cwd = (cwd or os.getcwd()).replace("\\", "/")
     extra = _extra_protected_board_root()
-    if extra and extra in cmd.replace("\\", "/").lower():
-        return "Direct shell access to KANBAN_BOARD_ROOT is forbidden; use Kanban MCP tools."
+    for variant in _command_variants(cmd):
+        for pat, reason in PROTECTED_CMD_PATTERNS:
+            if pat.search(variant):
+                return reason
+        if extra and extra in variant.replace("\\", "/").lower():
+            return "Direct shell access to KANBAN_BOARD_ROOT is forbidden; use Kanban MCP tools."
+        recursive = bool(_RECURSIVE_RE.search(variant))
+        writes = bool(_WRITE_RE.search(variant))
+        # Relative paths and cd: resolve against the working dir and every directory the command changes to.
+        bases = [cwd]
+        for m in _CD_RE.finditer(variant):
+            bases.append(_resolve(_expand_env(m.group(2).strip()), cwd))
+        tokens = _path_tokens(variant)
+        # A glob ('-g *.md', '-Filter *.md') filters files; it is not a search root.
+        roots = [t for t in tokens[1:] if _looks_like_path(t) and not t.startswith("-") and not any(ch in t for ch in "*?[{")]
+        if recursive and not roots and any(_reaches_secret_dir(b, True) for b in bases):
+            # e.g. 'rg QA_PASSKEY' run from the home folder walks the working dir.
+            return "A recursive search from here reaches the QA secret folder; run it on a narrower path."
+        for tok in tokens:
+            if not _looks_like_path(tok) or tok.startswith("\\."):  # '\.qa_x' is a regex escape, not a path
+                continue
+            for base in bases:
+                r = _resolve(tok, base)
+                if _is_board_path(r):
+                    return f"Shell access to the Kanban board '{tok}' (resolves to {r}) is forbidden; use Kanban MCP tools."
+                if _is_secret_path(r):
+                    return f"Shell access to a QA secret or the kb-qa agent file '{tok}' is forbidden."
+                if re.search(r"(?:^|/)templates/kb-qa\.md$", r, re.I) and writes:
+                    return "Modifying templates/kb-qa.md via shell is forbidden; a human edits the QA template."
+                if _wildcard_hits_secret(r):
+                    return f"Wildcard '{tok}' can match a QA secret or kb-qa.md; name the files you need instead."
+                if _reaches_secret_dir(r, recursive):
+                    return f"'{tok}' reaches the QA secret folder (directory read or recursive search); narrow the path."
     return None
 
 
@@ -88,6 +286,7 @@ def evaluate_claude(payload: dict) -> tuple[bool, str]:
     tool_name = str(payload.get("tool_name") or "")
     tool_input = payload.get("tool_input") or {}
     agent_type = str(payload.get("agent_type") or "").strip()
+    cwd = str(payload.get("cwd") or os.getcwd())
 
     # Rule 1: Only kb-qa subagent may call kanban_qa (defense-in-depth alongside qa_passkey)
     if re.search(r"(?:^|__)kanban_qa$", tool_name):
@@ -102,21 +301,43 @@ def evaluate_claude(payload: dict) -> tuple[bool, str]:
     # Rule 2: Block direct file edits/reads on board/, secrets, passkey, and kb-qa.md
     if tool_name in {"Write", "Edit", "MultiEdit", "NotebookEdit"}:
         target = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
-        if is_protected_path(target):
-            return False, (
-                f"BLOCKED: Direct file modification of '{target}' is forbidden. "
-                "Use Kanban MCP tools for ticket state changes."
-            )
+        if is_protected_path(target) or (target and is_protected_path(_resolve(target, cwd))):
+            return False, protected_write_message(target)
 
     if tool_name == "Read":
         target = str(tool_input.get("file_path") or "")
-        if is_protected_read_path(target):
+        if is_protected_read_path(target) or (target and is_protected_read_path(_resolve(target, cwd))):
             return False, f"BLOCKED: Reading protected QA secret/agent path '{target}' is forbidden."
 
-    # Rule 3: Block shell bypasses
-    if tool_name == "Bash":
+    # Grep/Glob read file contents or names: same secret paths as Read.
+    if tool_name in {"Grep", "Glob"}:
+        keys = ("path", "pattern") if tool_name == "Glob" else ("path", "glob")  # Grep's pattern is a regex, not a path
+        base = _expand_env(str(tool_input.get("path") or "")) or cwd
+        targets = [str(tool_input.get(k) or "") for k in keys]
+        sub = str(tool_input.get(keys[1]) or "")
+        if sub:
+            targets.append(base.rstrip("/\\") + "/" + _expand_env(sub))  # the glob is relative to path
+        for target in targets:
+            target = _expand_env(target)
+            resolved = _resolve(target, cwd) if target else ""
+            if (is_protected_read_path(target) or re.search(r"\.qa_(?:nonces|secret|passkey)", target, re.I)
+                    # Glob only lists names; Grep reads contents, so a wildcard reaching kb-qa.md counts there.
+                    or (resolved and (is_protected_read_path(resolved) or _is_secret_path(resolved)
+                                      or (tool_name == "Grep" and _wildcard_hits_secret(resolved))))):
+                return False, f"BLOCKED: Searching protected QA secret/agent path '{target}' is forbidden."
+        if tool_name == "Grep":
+            # Grep is recursive: a path at or above a secret folder reads kb-qa.md unless the glob rules it out.
+            gpath = _resolve(base, cwd)
+            glob = _expand_env(str(tool_input.get("glob") or ""))
+            names = ("kb-qa.md",) + SECRET_FILE_NAMES
+            glob_excludes = bool(glob) and not any(_glob_re(glob.rsplit("/", 1)[-1].replace("**", "*")).fullmatch(n) for n in names)
+            if _reaches_secret_dir(gpath, True) and not glob_excludes:
+                return False, f"BLOCKED: Grep over '{base}' reaches the QA secret folder; narrow the path or the glob."
+
+    # Rule 3: Block shell bypasses (every shell tool, not only Bash)
+    if tool_name in SHELL_TOOLS:
         cmd = str(tool_input.get("command") or "")
-        reason = check_command(cmd)
+        reason = check_command(cmd, cwd)
         if reason:
             return False, f"BLOCKED: {reason}"
 
@@ -138,10 +359,7 @@ def evaluate_antigravity(payload: dict) -> tuple[bool, str]:
     if tool_name in {"write_to_file", "replace_file_content", "multi_replace_file_content", "write_file", "edit_file"}:
         target = str(args.get("TargetFile") or args.get("Path") or "")
         if is_protected_path(target):
-            return False, (
-                f"BLOCKED: Direct file modification of '{target}' is forbidden. "
-                "Use Kanban MCP tools for ticket state changes."
-            )
+            return False, protected_write_message(target)
 
     if tool_name in {"view_file", "read_file"}:
         target = str(args.get("AbsolutePath") or args.get("Path") or "")

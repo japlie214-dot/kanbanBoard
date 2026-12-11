@@ -47,7 +47,7 @@ def atomic_write_text(path: Path, text: str, newline: Optional[str] = None) -> N
         try:
             os.chmod(tmp, path.stat().st_mode & 0o7777 if path.exists() else 0o644)
         except OSError:
-            pass
+            pass  # best effort: some filesystems (FAT, network shares, Windows ACLs) refuse chmod; the write itself is what matters
         _replace_with_retry(tmp, path)
     except BaseException:
         try:

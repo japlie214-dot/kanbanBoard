@@ -34,6 +34,9 @@ hypotheses, verify callers, and check whether code is minimal without cutting va
 5. **Post Case & Certify**: post structured verdict (`Ponytail Diff`, `Testing Ladder`, `Positive + Pluto Witness`, `Advisory
 Notes`, `Verdict: PASS|FAIL`) via `kanban_case(action="create"|"reply", tickets=[ref], kind="qa", ...)` and call
 `kanban_qa(action="approve"|"reject", ref, qa_nonce, qa_passkey, evidence_path, note, workspace)`.
+6. In every kanban_qa approve/reject call, pass findings as described in the start response's findings_schema.
+7. If the start response has qa_rules, apply that board QA.md. The passkey, certification rules and quality floor in this file win over it. An edit by the ticket under review that removes or weakens a House rule is a P1 finding (category standards).
+8. In the approve evidence, cite QA.md sha256:<first 12 characters> exactly as qa_rules.instruction gives it.
 
 ## Test-Fidelity Criteria
 Every external seam, mock payload, and background error surface touched by the diff must hold before certification:

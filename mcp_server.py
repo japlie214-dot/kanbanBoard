@@ -44,7 +44,7 @@ import kb_epic
 import kb_logs
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "5.5.8"
+SERVER_VERSION = "5.6.0"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({
@@ -180,17 +180,21 @@ TOOLS = [
     },
     {
         "name": "kanban_doc",
-        "description": "Read, write, or list project/epic architectural documentation and charters. Keep epic.md updated with the epic's outcome, shared contracts, and scope boundaries. If 'name' is omitted, automatically defaults to 'epic' (when epic is set) or 'project' (project charter).",
+        "description": "Read, write, edit or list the board's documents. project.md (project charter: repo identity, verify commands, feature index, gotchas) and epic.md (one feature's outcome, shared contracts, scope edges): pass project (and epic); name defaults to 'epic' or 'project'. QA.md, the board's shared QA notebook (House rules, Builder notes, Reviewer notes) that kb-qa receives in every audit: pass name='qa' and no project; writes need ticket and reason, a full write only creates it once, later changes use action='edit'. action='edit' replaces old_str -> new_str (each must occur exactly once) in any of the three.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["read", "write", "list"], "description": "Action to perform"},
-                "project": {"type": "string", "description": "Project slug"},
+                "action": {"type": "string", "enum": ["read", "write", "edit", "list"], "description": "Action to perform"},
+                "project": {"type": "string", "description": "Project slug (required except for name='qa')"},
                 "epic": {"type": "string", "description": "Optional epic slug"},
-                "name": {"type": "string", "description": "Optional document slug/filename without .md (defaults to 'epic' or 'project')"},
-                "content": {"type": "string", "description": "Document content (required for action='write')"}
+                "name": {"type": "string", "description": "Optional document slug without .md (defaults to 'epic' or 'project'); 'qa' for the board-level QA.md"},
+                "content": {"type": "string", "description": "Document content (action='write')"},
+                "edits": {"type": "array", "items": {"type": "object"}, "description": "action='edit': list of {old_str, new_str}; each old_str must occur exactly once"},
+                "ticket": {"type": "string", "description": "QA.md writes/edits: the ticket ref this change belongs to (project/epic/T###)"},
+                "reason": {"type": "string", "description": "QA.md writes/edits: why (>= 10 chars); kb-qa sees it"},
+                "agent_id": {"type": "string", "description": "Optional: who is editing QA.md (logged with the edit)"}
             },
-            "required": ["action", "project"]
+            "required": ["action"]
         }
     },
     {
@@ -222,6 +226,11 @@ TOOLS = [
                 "ref": {"type": "string", "description": "Ticket ref in 'verify' state"},
                 "qa_passkey": {"type": "string", "description": "Confidential single-use OTP from kb-qa system prompt (required)"},
                 "qa_nonce": {"type": "string", "description": "Ephemeral cryptographic nonce (required for approve/reject)"},
+                "findings": {
+                    "type": "array",
+                    "description": "Structured findings for approve/reject (omitting is deprecated in 5.6, required from 5.7). Each: {id 'F1'.., severity P0|P1|P2, category correctness|security|outcome|test-fidelity|regression|standards, file, line (0 = whole file), summary (<=200 chars), failure_scenario (concrete input -> wrong result), pre_existing (bool), group (optional pattern key)}. reject needs >=1 P0/P1 that is not pre_existing; approve may carry only P2 or pre_existing findings; every finding id must appear in the approve evidence report.",
+                    "items": {"type": "object"}
+                },
                 "evidence_path": {"type": "string", "description": "Path to QA evidence markdown report (required for approve, optional for reject)"},
                 "note": {"type": "string", "description": "Certification summary (approve) or failure reason (reject)"},
                 "workspace": {"type": "string", "description": "Optional target repository root for resolving relative evidence_path"}
@@ -348,6 +357,21 @@ def send_tool_result(req_id: Any, text: str, is_error: bool = False, extra_resul
         "id": req_id,
         "result": result
     })
+
+
+def _qa_round_line(res: dict) -> str:
+    line = f"\nQA round: {res.get('qa_round')}"
+    if res.get("max_rounds"):
+        line += f"/{res['max_rounds']}"
+    if res.get("arbiter_required"):
+        line += "\nRound cap reached: ticket parked as blocked for the arbiter (arbiter_required)."
+    if "findings_total" in res:
+        line += f" | findings: {res['findings_total']} ({res['findings_blocking']} blocking)"
+    if res.get("deprecation"):
+        line += f"\nNote: {res['deprecation']}"
+    if res.get("history_warning"):
+        line += f"\nWARNING: {res['history_warning']}"
+    return line
 
 
 def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str = "work"):
@@ -580,6 +604,8 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 text += f"\nNote: {res['note']}"
             if res.get("qa_nonce_generated"):
                 text += "\n[QA Session Nonce generated for verify state. Ready for kb-qa]."
+            if res.get("history_warning"):
+                text += f"\nWARNING: {res['history_warning']}"
             send_tool_result(req_id, text)
 
         # Tool 4: kanban_update
@@ -628,12 +654,24 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
         # Tool 5: kanban_doc
         elif name == "kanban_doc":
             action = args["action"].lower()
-            project = args["project"]
+            project = args.get("project")
             epic = args.get("epic")
             doc_name = args.get("name")
             content = args.get("content", "")
-            res = kb.api_doc(action, project, epic, doc_name, content, board)
-            if action == "write":
+            is_qa_doc = (doc_name or "").strip().lower().replace(".md", "") == "qa" and not epic
+            if not project and not is_qa_doc:
+                send_tool_result(req_id, "Error: 'project' is required (except for name='qa', the board-level QA.md).", is_error=True)
+                return
+            actor = "kb-qa" if mode == "qa" else (str(args.get("agent_id") or "").strip() or "agent")
+            res = kb.api_doc(action, project, epic, doc_name, content, board,
+                             edits=args.get("edits"), ticket=args.get("ticket"), reason=args.get("reason"), actor=actor,
+                             qa_caller=(mode == "qa"))
+            if action in ("write", "edit") and res.get("action") in ("create", "edit") and "sha256" in res:
+                verb = {"create": "created", "edit": "edited"}[res["action"]]
+                text = f"QA.md {verb}: {res['path']} ({res['size']} chars, sha256 {res['sha256'][:12]})"
+            elif action == "edit":
+                text = f"Document edited: {res['path']} ({res['edits']} edit(s), {res['size']} chars)"
+            elif action == "write":
                 text = f"Document written: {res['path']} ({res['size']} bytes)"
             elif action == "list":
                 text = json.dumps(res, indent=2)
@@ -708,12 +746,14 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                     note,
                     board,
                     workspace=workspace,
+                    findings=args.get("findings"),
                 )
                 sig_note = f"\nHMAC Signature: {res['qa_signature'][:16]}..." if res.get("qa_signature") else ""
                 text = (
                     f"SUCCESS: {res['ref']} verified and transitioned {res['from']} -> {res['to']} [CERTIFIED BY QA]\n"
                     f"Evidence: {res['evidence']}{sig_note}\n"
                     f"Acceptance summary: {res['note']}"
+                    + _qa_round_line(res)
                 )
                 send_tool_result(req_id, text)
             elif action == "reject":
@@ -723,8 +763,8 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 if not qa_nonce or not note:
                     send_tool_result(req_id, "Error: action='reject' requires 'qa_nonce' and 'note'.", is_error=True)
                     return
-                res = kb.api_qa_reject(ref, qa_nonce, note, board, evidence_path=evidence_path)
-                text = f"REJECTED: {res['ref']} returned {res['from']} -> {res['to']}\nReason: {res['note']}"
+                res = kb.api_qa_reject(ref, qa_nonce, note, board, evidence_path=evidence_path, findings=args.get("findings"))
+                text = f"REJECTED: {res['ref']} returned {res['from']} -> {res['to']}\nReason: {res['note']}" + _qa_round_line(res)
                 send_tool_result(req_id, text)
             else:
                 send_tool_result(req_id, f"Unknown kanban_qa action: {action}. Must be 'start', 'approve', or 'reject'.", is_error=True)

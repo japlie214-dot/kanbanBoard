@@ -25,12 +25,16 @@ import hashlib
 import hmac
 import kb_ergonomics
 import kb_history
+import kb_qa_findings
+import kb_qa_rounds
+import kb_qa_rules
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -40,6 +44,8 @@ EVIDENCE_DIR = "evidence"
 ATTACHMENTS_DIR_NAME = "attachments"
 LOCK_TIMEOUT = 10.0
 DEFAULT_LEASE_MINUTES = 60
+# Agent names only the QA path may use; a worker using one could forge QA-looking history.
+RESERVED_QA_AGENTS = frozenset({"kb-qa", "kb-qa-arbiter"})
 
 def normalize_status(s: str) -> str:
     v = (s or "").strip().lower()
@@ -162,6 +168,14 @@ def workspace_root(explicit_workspace: Optional[str] = None) -> Path:
     return cwd
 
 
+def _dir_writable(root: Path) -> bool:
+    try:
+        with tempfile.TemporaryFile(dir=str(root)):
+            return True
+    except OSError:
+        return False
+
+
 @contextlib.contextmanager
 def board_lock(root: Path, timeout: float = LOCK_TIMEOUT):
     lock_file = root / ".lock"
@@ -192,6 +206,14 @@ def board_lock(root: Path, timeout: float = LOCK_TIMEOUT):
             time.sleep(0.05)
         except (PermissionError, OSError):
             if not use_fallback:
+                # Windows reports a lock file that another writer is deleting as "access denied", not
+                # "exists". If the board dir is writable this is contention: wait, never switch to a
+                # different lock file (two writers would then each hold "the" lock).
+                if _dir_writable(root):
+                    if time.time() - start > timeout:
+                        raise TimeoutError(f"Could not acquire lock on {root} within {timeout}s")
+                    time.sleep(0.05)
+                    continue
                 use_fallback = True
                 continue
             # If even user-home fallback fails due to sandbox isolation, proceed safely
@@ -278,13 +300,30 @@ def verify_qa_signature(ref: str, meta: dict, secret: Optional[str] = None) -> t
     return True, "ok"
 
 
+def _qa_rules_pin_path(path: Path, board: Path) -> Path:
+    return get_qa_nonce_path(path, board).with_suffix(".rules")
+
+
+def _pin_qa_rules(path: Path, board: Path, sha256: Optional[str]) -> None:
+    """Remember which QA.md the audit started with (next to the nonce, out of agents' reach)."""
+    kb_fs.atomic_write_text(_qa_rules_pin_path(path, board), (sha256 or "none") + "\n", newline="\n")
+
+
+def _read_qa_rules_pin(path: Path, board: Path) -> Optional[str]:
+    p = _qa_rules_pin_path(path, board)
+    try:
+        return p.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
 def burn_qa_nonce(path: Path, board: Path):
-    nonce_file = get_qa_nonce_path(path, board)
-    if nonce_file.exists():
-        try:
-            nonce_file.unlink()
-        except OSError:
-            pass
+    for f in (get_qa_nonce_path(path, board), _qa_rules_pin_path(path, board)):
+        if f.exists():
+            try:
+                f.unlink()
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------------------
@@ -1196,6 +1235,8 @@ def api_move(
     workspace: Optional[str] = None,
     qa_signature: Optional[str] = None,
     qa_evidence_sha256: Optional[str] = None,
+    history_extra: Optional[dict] = None,
+    require_qa_rules_sha: Optional[str] = None,
 ) -> dict:
     new_status = normalize_status(new_status)
     if new_status not in VALID_STATUSES:
@@ -1205,6 +1246,12 @@ def api_move(
     if not path.exists():
         raise FileNotFoundError(f"Ticket not found: {ref}")
 
+    # QA identities are reserved: only the QA path may act (and be logged) as them.
+    if not caller_is_qa and str(agent_id or "").strip().lower() in RESERVED_QA_AGENTS:
+        raise PermissionError(
+            f"agent_id '{agent_id}' is reserved for the QA path; workers must use their own agent_id."
+        )
+
     # Anti-cheat check: strictly no self-approval to done
     if new_status == "done" and not caller_is_qa:
         raise PermissionError(
@@ -1213,6 +1260,14 @@ def api_move(
         )
 
     with board_lock(board):
+        if require_qa_rules_sha is not None:
+            # Same lock QA.md edits take: no edit can land between this check and the move.
+            now_sha = kb_qa_rules.read(board).get("sha256") or "none"
+            if now_sha != require_qa_rules_sha:
+                raise ValueError(
+                    f"QA.md changed since kanban_qa start (audited {require_qa_rules_sha[:12]}, now {now_sha[:12]}). "
+                    "Run start again and re-audit against the current board rules before approving."
+                )
         text = path.read_text(encoding="utf-8")
         meta, body = parse_frontmatter(text)
         cur = normalize_status(meta.get("status", "backlog"))
@@ -1273,8 +1328,8 @@ def api_move(
                 "claimed_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "lease_expires": lease_exp.strftime("%Y-%m-%dT%H:%M:%SZ")
             }
-        elif new_status == "build" and caller_is_qa:
-            # QA rejection: clear kb-qa claim so workers can re-claim and address findings
+        elif new_status in ("build", "blocked") and caller_is_qa:
+            # QA rejection (or round-cap park): clear kb-qa claim so workers can re-claim and address findings
             meta["owner"] = None
 
         # Gates 2, 3, 4: Physical Git Check, DAG Unbroken Path & Real Prove Command when moving to verify
@@ -1311,6 +1366,10 @@ def api_move(
                     merged_files = sorted(set(declared_files + uncommitted))
                     meta["files"] = merged_files
 
+            # Fingerprint the declared files so the next QA round can review only what changed (T003)
+            history_extra = {**(history_extra or {}),
+                             "file_hashes": kb_qa_rounds.snapshot(ws_root, meta.get("files") or [])}
+
             # Hand ownership over to kb-qa
             meta["owner"] = {
                 "agent": "kb-qa",
@@ -1342,12 +1401,12 @@ def api_move(
         kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     fref = full_ref(path, board)
+    history_warning = None
     try:
-        actor = (
-            "kb-qa"
-            if caller_is_qa
-            else (agent_id or (meta.get("owner") or {}).get("agent") if isinstance(meta.get("owner"), dict) else None) or "agent"
-        )
+        owner_agent = (meta.get("owner") or {}).get("agent") if isinstance(meta.get("owner"), dict) else None
+        if owner_agent == "kb-qa":
+            owner_agent = None  # verify hands ownership to kb-qa; only a real QA verdict may be logged as kb-qa
+        actor = "kb-qa" if caller_is_qa else (agent_id or owner_agent or "agent")
         nodes_hist, _ = parse_todo_tree(body)
         done_hist = len([n for n in nodes_hist if n["status"] == "done"]) if nodes_hist else 0
         prog_hist = f"{done_hist}/{len(nodes_hist)}" if nodes_hist else ""
@@ -1361,15 +1420,21 @@ def api_move(
             todo_progress=prog_hist,
             files=meta.get("files"),
             body=body,
+            extra=history_extra,
         )
-    except Exception:
-        pass
+    except Exception as e:
+        # The move itself already happened; say so loudly instead of losing the entry silently
+        # (QA round numbers and metrics are derived from history).
+        history_warning = f"history entry not recorded ({type(e).__name__}: {e}); QA rounds and metrics will miss this move"
+        sys.stderr.write(f"kb: {fref}: {history_warning}\n")
     res = {
         "ref": fref,
         "from": cur,
         "to": new_status,
         "note": note.strip()
     }
+    if history_warning:
+        res["history_warning"] = history_warning
     if meta.get("owner"):
         res["owner"] = meta["owner"]
     if generated_nonce:
@@ -1716,16 +1781,64 @@ def api_detach(ref: str, name: str, board: Path) -> dict:
     return {"ref": full_ref(path, board), "detached": name}
 
 
+def _apply_doc_edits(text: str, edits: Any) -> str:
+    if not isinstance(edits, list) or not edits:
+        raise ValueError("edits must be a non-empty list of {old_str, new_str}.")
+    for i, e in enumerate(edits):
+        if not isinstance(e, dict) or not isinstance(e.get("old_str"), str) or not e["old_str"]:
+            raise ValueError(f"edits[{i}] needs a non-empty old_str")
+        new = e.get("new_str", "")
+        if not isinstance(new, str):
+            raise ValueError(f"edits[{i}].new_str must be text")
+        n = text.count(e["old_str"])
+        if n != 1:
+            raise ValueError(f"edits[{i}].old_str must occur exactly once (found {n}); include more context.")
+        text = text.replace(e["old_str"], new, 1)
+    return text
+
+
 def api_doc(
     action: str,
-    project: str,
+    project: Optional[str],
     epic: Optional[str] = None,
     name: Optional[str] = None,
     content: str = "",
     board: Path = None,
+    edits: Optional[list] = None,
+    ticket: Optional[str] = None,
+    reason: Optional[str] = None,
+    actor: str = "agent",
+    qa_caller: bool = False,
 ) -> dict:
-    """Read, write, or list project/epic documentation. Defaults name to 'epic' or 'project'."""
-    if not SLUG_RE.match(project):
+    """Read, write, edit or list board documents.
+
+    project.md / epic.md: name defaults to 'epic' (with epic) or 'project'.
+    QA.md: name='qa' with no project; it is board-level, writes need ticket + reason,
+    and a full write is only allowed once, to create it.
+    """
+    if (name or "").strip().lower().replace(".md", "") == "qa" and not epic:
+        if action == "read":
+            res = kb_qa_rules.read(board)
+            if not res["exists"]:
+                raise FileNotFoundError(f"QA.md not found at {res['path']}; create it with action='write' (ticket + reason).")
+            return {"action": "read", "path": res["path"], "content": res["text"], "sha256": res["sha256"]}
+        if action not in ("write", "edit"):
+            raise ValueError(f"Unknown QA.md action '{action}'. Valid: read, write (create once), edit")
+        if str(actor or "").strip().lower() in RESERVED_QA_AGENTS and not qa_caller:
+            raise PermissionError(f"actor '{actor}' is reserved for the QA path; use your own agent_id.")
+        # The ticket must be live work: edits are judged against it, so it cannot be any made-up ref.
+        tref = str(ticket or "").strip()
+        tpath = resolve_ref(tref, board) if kb_qa_rules.TICKET_RE.match(tref) else None
+        if tpath is None or not tpath.exists():
+            raise ValueError(f"QA.md changes must name an existing ticket on this board (got '{tref}').")
+        tstatus = normalize_status(parse_frontmatter(tpath.read_text(encoding="utf-8"))[0].get("status", "backlog"))
+        if tstatus not in ("build", "verify"):
+            raise ValueError(f"QA.md changes belong to a ticket in build or verify; '{tref}' is '{tstatus}'.")
+        with board_lock(board):  # one writer at a time: read-modify-write plus the log append
+            if action == "write":
+                return kb_qa_rules.create(board, content, tref, reason, actor=actor)
+            return kb_qa_rules.edit(board, edits, tref, reason, actor=actor)
+    if not project or not SLUG_RE.match(project):
         raise ValueError(f"Invalid project slug '{project}'")
     if epic and not SLUG_RE.match(epic):
         raise ValueError(f"Invalid epic slug '{epic}'")
@@ -1752,8 +1865,15 @@ def api_doc(
         if not target_file.exists():
             raise FileNotFoundError(f"Document not found: {target_file}")
         return {"action": "read", "path": str(target_file), "content": target_file.read_text(encoding="utf-8")}
+    elif action == "edit":
+        if not target_file.exists():
+            raise FileNotFoundError(f"Document not found: {target_file}")
+        new_text = _apply_doc_edits(target_file.read_text(encoding="utf-8"), edits)
+        with board_lock(board):
+            kb_fs.atomic_write_text(target_file, new_text)
+        return {"action": "edit", "path": str(target_file), "size": len(new_text), "edits": len(edits or [])}
     else:
-        raise ValueError(f"Unknown doc action '{action}'. Valid: read, write, list")
+        raise ValueError(f"Unknown doc action '{action}'. Valid: read, write, edit, list")
 
 
 def api_overview(board: Path, project: Optional[str] = None, epic: Optional[str] = None) -> dict:
@@ -1858,14 +1978,52 @@ def api_qa_start(ref: str, board: Path) -> dict:
     if not nonce:
         nonce = generate_qa_nonce(path, board)
 
-    return {
-        "ref": full_ref(path, board),
+    fref = full_ref(path, board)
+    hist = kb_history.read_history(fref, board)
+    ctx = kb_qa_rounds.round_context(hist)
+    max_rounds = kb_qa_rounds.board_settings(board)["max_rounds"]
+    out: dict = {}
+    rules = kb_qa_rules.read(board)
+    if rules["exists"]:
+        # Board QA notebook first, so kb-qa applies it before reading the ticket.
+        verdict_ts = [str(e.get("ts") or "") for e in hist if kb_qa_findings.is_qa_verdict(e)]
+        since = verdict_ts[-1] if verdict_ts else (str(hist[0].get("ts") or "") if hist else None)
+        edits = kb_qa_rules.edits_for_audit(board, fref, since)
+        out["qa_rules"] = {
+            "path": rules["path"], "sha256": rules["sha256"], "truncated": rules["truncated"],
+            "instruction": (
+                "Apply these board rules. The kb-qa template's passkey and certification rules and the quality floor "
+                "win over QA.md. An edit that removes or weakens a House rule while this ticket was in progress is a "
+                "P1 finding (category standards, 'changed the bar to pass') when it is in edits_by_this_ticket, and "
+                "suspect whichever ticket it names when it is in edits_since_last_audit; judge the ticket by the rule "
+                f"as it was. Cite 'QA.md sha256:{rules['sha256'][:12]}' in the approve evidence; these rules are "
+                "pinned for this audit, so approve is refused if QA.md changes before then."
+            ),
+            "text": rules["text"],
+            "edits_since_last_audit": edits["edits_since_last_audit"],
+            "edits_by_this_ticket": edits["edits_by_this_ticket"],
+            "edits_omitted": edits["omitted"],
+        }
+    _pin_qa_rules(path, board, rules.get("sha256"))
+    out.update({
+        "ref": fref,
         "path": str(path),
         "status": cur,
         "qa_nonce": nonce,
+        "qa_round": ctx["round"],
+        "max_rounds": max_rounds,
+        "findings_schema": kb_qa_findings.SCHEMA_HINT,
         "metadata": meta,
         "body": body
-    }
+    })
+    if ctx["round"] >= 2:
+        out["round_context"] = {k: v for k, v in ctx.items() if k != "round"}
+    hint = kb_qa_rounds.guidance(ctx["round"], max_rounds)
+    if hint:
+        out["review_guidance"] = hint
+    if str(meta.get("arbiter_required", "")).lower() == "true":
+        out["arbiter_required"] = True
+    return out
 
 
 def api_qa_approve(
@@ -1876,6 +2034,7 @@ def api_qa_approve(
     board: Path,
     workspace: Optional[str] = None,
     require_signature: Optional[bool] = None,
+    findings: Optional[list] = None,
 ) -> dict:
     """Gate 5: Independent QA Approval with Process & Result Evidence Audit + HMAC Signature."""
     path = resolve_ref(ref, board)
@@ -1888,6 +2047,10 @@ def api_qa_approve(
     stored_nonce = read_qa_nonce(path, board)
     if not stored_nonce or stored_nonce.strip() != nonce.strip():
         raise PermissionError("Invalid or expired qa_nonce. Anti-cheat check failed.")
+
+    clean_findings = kb_qa_findings.validate_findings(findings) if findings is not None else None
+    if clean_findings is not None:
+        kb_qa_findings.check_verdict("approve", clean_findings)
 
     ws_root = workspace_root(workspace)
     ev_p = Path(evidence_path)
@@ -1936,6 +2099,23 @@ def api_qa_approve(
         raise ValueError(
             f"QA Evidence report must explicitly verify all mandatory acceptance checkpoint(s): {', '.join(uncited)}."
         )
+    rules = kb_qa_rules.read(board)
+    pinned = _read_qa_rules_pin(path, board)
+    current = rules.get("sha256") or "none"
+    if pinned is not None and pinned != current:
+        raise ValueError(
+            f"QA.md changed since kanban_qa start (audited {pinned[:12]}, now {current[:12]}). "
+            "Run start again and re-audit against the current board rules before approving."
+        )
+    if rules["exists"] and not kb_qa_rules.evidence_cites(rules["sha256"], ev_text):
+        raise ValueError(
+            f"QA Evidence report must cite the board rules it applied: add 'QA.md sha256:{rules['sha256'][:12]}' "
+            "(the value kanban_qa start returned). If QA.md changed since start, re-read it first."
+        )
+    if clean_findings:
+        missing = kb_qa_findings.missing_in_evidence(clean_findings, ev_text)
+        if missing:
+            raise ValueError(f"QA Evidence report must list every finding passed to approve: missing {', '.join(missing)}.")
 
     # Compute cryptographic HMAC signature over ref + done + evidence digest
     evidence_sha256 = hashlib.sha256(ev_text.encode("utf-8")).hexdigest()
@@ -1952,6 +2132,7 @@ def api_qa_approve(
             "Only the isolated kanban-qa MCP server should hold KANBAN_QA_SECRET / ~/.kanban/.qa_secret."
         )
     qa_sig = compute_qa_signature(fref, evidence_sha256, secret) if secret else None
+    round_no = kb_qa_findings.next_round(kb_history.read_history(fref, board))
 
     # Approve move to done
     res = api_move(
@@ -1962,8 +2143,12 @@ def api_qa_approve(
         caller_is_qa=True,
         qa_signature=qa_sig,
         qa_evidence_sha256=evidence_sha256,
+        history_extra=_qa_history_extra(round_no, "approve", clean_findings),
+        require_qa_rules_sha=pinned,  # re-checked under board_lock (C197 F5)
     )
     burn_qa_nonce(path, board)
+    _record_qa_round(path, board, round_no, "approve", clean_findings)
+    res.update(_qa_result_fields(round_no, clean_findings))
     res["evidence"] = str(ev_p)
     res["evidence_sha256"] = evidence_sha256
     if qa_sig:
@@ -1971,12 +2156,45 @@ def api_qa_approve(
     return res
 
 
-def _uncheck_mandatory_acceptance(path: Path) -> int:
-    text = path.read_text(encoding="utf-8")
+def _qa_history_extra(round_no: int, verdict: str, findings: Optional[list]) -> dict:
+    extra: dict = {"qa_round": round_no, "verdict": verdict}
+    if findings is not None:
+        extra["findings"] = findings
+    return extra
+
+
+def _record_qa_round(path: Path, board: Path, round_no: int, verdict: str, findings: Optional[list],
+                     arbiter_required: bool = False) -> None:
+    """Store the round number in frontmatter and show structured findings to the worker in the body."""
+    with board_lock(board):
+        meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
+        meta["qa_round"] = round_no
+        if arbiter_required:
+            meta["arbiter_required"] = True
+        elif verdict == "approve":
+            meta.pop("arbiter_required", None)  # an approval settles the ticket; the flag must not linger
+        if findings is not None:
+            body = body.rstrip() + "\n\n" + kb_qa_findings.render_section(round_no, verdict, findings)
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
+
+
+def _qa_result_fields(round_no: int, findings: Optional[list]) -> dict:
+    out: dict = {"qa_round": round_no}
+    if findings is None:
+        out["deprecation"] = kb_qa_findings.deprecation_note(None)
+    else:
+        out["findings_total"] = len(findings)
+        out["findings_blocking"] = len(kb_qa_findings.blocking(findings))
+    return out
+
+
+def _uncheck_mandatory_acceptance(path: Path, board: Optional[Path] = None) -> int:
     pat = re.compile(r"^(\s*-\s*\[)[xX](\]\s*[^\n]*\[ACCEPTANCE:MANDATORY\])", re.M)
-    new_text, count = pat.subn(r"\g<1> \g<2>", text)
-    if count:
-        kb_fs.atomic_write_text(path, new_text, newline="\n")
+    with (board_lock(board) if board is not None else contextlib.nullcontext()):
+        text = path.read_text(encoding="utf-8")
+        new_text, count = pat.subn(r"\g<1> \g<2>", text)
+        if count:
+            kb_fs.atomic_write_text(path, new_text, newline="\n")
     return count
 
 
@@ -1986,6 +2204,7 @@ def api_qa_reject(
     note: str,
     board: Path,
     evidence_path: Optional[str] = None,
+    findings: Optional[list] = None,
 ) -> dict:
     """Symmetric QA rejection: burns nonce, unchecks mandatory acceptance, records failure reason, returns ticket to build."""
     path = resolve_ref(ref, board)
@@ -1998,13 +2217,35 @@ def api_qa_reject(
         raise PermissionError("Invalid or expired qa_nonce.")
     if not note or not note.strip():
         raise ValueError("QA rejection requires a descriptive failure note.")
+    clean_findings = kb_qa_findings.validate_findings(findings) if findings is not None else None
+    if clean_findings is not None:
+        kb_qa_findings.check_verdict("reject", clean_findings)
 
-    full_note = f"[QA REJECTED] {note.strip()}"
+    round_no = kb_qa_findings.next_round(kb_history.read_history(full_ref(path, board), board))
+    max_rounds = kb_qa_rounds.board_settings(board)["max_rounds"]
+    at_cap = round_no >= max_rounds
+    if at_cap and not kb_qa_rounds.has_intent_line(note):
+        raise ValueError(
+            f"Round {round_no} reaches max_rounds={max_rounds}: this rejection parks the ticket for the arbiter, "
+            "so the note must include an 'Intent:' line saying whether the diff still does what ## Outcome says."
+        )
+
+    cap_tag = f"[ROUND CAP {round_no}/{max_rounds}] " if at_cap else ""
+    full_note = f"[QA REJECTED] {cap_tag}{note.strip()}"
     if evidence_path:
         full_note += f" (evidence: {evidence_path})"
-    _uncheck_mandatory_acceptance(path)
-    res = api_move(ref, new_status="build", note=full_note, board=board, caller_is_qa=True)
+    extra = _qa_history_extra(round_no, "reject", clean_findings)
+    if at_cap:
+        extra["arbiter_required"] = True
+    _uncheck_mandatory_acceptance(path, board)
+    res = api_move(ref, new_status="blocked" if at_cap else "build", note=full_note, board=board,
+                   caller_is_qa=True, history_extra=extra)
     burn_qa_nonce(path, board)
+    _record_qa_round(path, board, round_no, "reject", clean_findings, arbiter_required=at_cap)
+    res.update(_qa_result_fields(round_no, clean_findings))
+    res["max_rounds"] = max_rounds
+    if at_cap:
+        res["arbiter_required"] = True
     if evidence_path:
         res["evidence"] = evidence_path
     return res

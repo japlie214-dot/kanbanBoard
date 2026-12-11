@@ -42,8 +42,10 @@ class QaMetricsTests(unittest.TestCase):
         fm = {"title": f"ticket {tid}", "status": status, **meta}
         (d / f"{tid}.md").write_text(kb.render_frontmatter(fm, "## Outcome\nx\n"), encoding="utf-8")
 
-    def _move(self, ref: str, frm: str, to: str, actor: str, day: int, hour: int = 0) -> None:
-        kb_history.record_transition(ref, frm, to, actor=actor, board=self.board, now=_ts(day, hour))
+    def _move(self, ref: str, frm: str, to: str, actor: str, day: int, hour: int = 0, **kw) -> None:
+        if actor == "kb-qa" and frm == "verify" and to == "build":
+            kw.setdefault("note", "[QA REJECTED] seeded")
+        kb_history.record_transition(ref, frm, to, actor=actor, board=self.board, now=_ts(day, hour), **kw)
 
     def _seed(self) -> None:
         # T001: passes first round.
@@ -55,7 +57,7 @@ class QaMetricsTests(unittest.TestCase):
         self._move("alpha/core/T002", "build", "verify", "worker", 2)
         self._move("alpha/core/T002", "verify", "build", "kb-qa", 2, 1)
         self._move("alpha/core/T002", "build", "verify", "worker", 2, 2)
-        self._move("alpha/core/T002", "verify", "blocked", "kb-qa", 2, 3)
+        self._move("alpha/core/T002", "verify", "blocked", "kb-qa", 2, 3, extra={"verdict": "reject", "qa_round": 2})
         self._move("alpha/core/T002", "blocked", "verify", "worker", 2, 4)
         self._move("alpha/core/T002", "verify", "done", "kb-qa", 2, 5)
         # T003: rejected once, then a human approved it (no history entry for that).
@@ -70,6 +72,9 @@ class QaMetricsTests(unittest.TestCase):
         self._ticket("beta/core/T005", "build")
         self._move("beta/core/T005", "build", "verify", "worker", 5)
         self._move("beta/core/T005", "verify", "build", "worker", 5, 1)
+        # Legacy mislabel: a worker's verify -> blocked logged as kb-qa with no verdict is not a round either.
+        self._move("beta/core/T005", "build", "verify", "worker", 5, 2)
+        self._move("beta/core/T005", "verify", "blocked", "kb-qa", 5, 3, note="waiting on API key")
 
     def test_board_totals(self):
         self._seed()

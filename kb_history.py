@@ -48,6 +48,7 @@ def record_transition(
     case_id: str | None = None,
     commit_sha: str | None = None,
     now: datetime | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Append a state transition entry with deduplicated content snapshot."""
     hfile = history_file(ref, board)
@@ -71,6 +72,8 @@ def record_transition(
         entry["case_id"] = case_id
     if commit_sha:
         entry["commit_sha"] = commit_sha
+    if extra:
+        entry.update({k: v for k, v in extra.items() if k not in entry})
     if bhash:
         entry["body_hash"] = bhash
         if bhash != prev_hash:

@@ -167,9 +167,9 @@ What exists today: the `kanban` skill tells agents to read `project.md` and `epi
 
 **Pattern sweep:** for every P0/P1, kb-qa searches the whole diff for the same mistake and reports all instances under one `group`, so the worker fixes them in one round. Evidence lists `Pattern sweep: <group> — N instances`.
 
-**Round cap:** `api_qa_reject` on round `max_rounds` (QA.md, default 3) does not return the ticket to `build`. It sets `qa.arbiter_required = true` and leaves the ticket in `verify` for the arbiter (T009). kb-qa adds an intent-drift line: does the diff still do what `## Outcome` says?
+**Round cap:** a rejection on round `max_rounds` (QA.md, default 3) does not return the ticket to `build`. It parks the ticket as `blocked` with `arbiter_required: true` (frontmatter and history) and the note tag `[ROUND CAP r/max]`. The reject note must include an `Intent:` line (does the diff still do what `## Outcome` says?); without it the call is refused before anything changes. Parking as blocked rather than leaving it in verify keeps the ticket visible and avoids stranding it before the arbiter (T009) exists; T009 picks up blocked tickets with `arbiter_required`.
 
-Tests: hashes recorded on verify, changed-file list correct after an edit, cap sets arbiter_required, cap honours QA.md `max_rounds`.
+Tests: hashes recorded on verify, changed/new/dropped lists after an edit, cap parks as blocked with arbiter_required, cap honours QA.md `max_rounds`, missing Intent refused.
 
 ## T009 — Automated arbiter instead of a human
 

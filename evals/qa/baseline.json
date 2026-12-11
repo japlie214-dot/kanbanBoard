@@ -1,0 +1,254 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-11T03:37:26Z",
+  "window": {
+    "project": null,
+    "since": null
+  },
+  "totals": {
+    "tickets_audited": 161,
+    "passed_by_qa": 158,
+    "manual_approvals": 3,
+    "open_after_rejection": 0,
+    "qa_rounds": 224,
+    "rejections": 66,
+    "reject_rate_per_round": 0.295,
+    "first_round_pass_share": 0.671,
+    "rounds_to_pass": {
+      "median": 1.0,
+      "p90": 2,
+      "max": 6,
+      "histogram": {
+        "1": 106,
+        "2": 45,
+        "3": 4,
+        "5": 2,
+        "6": 1
+      }
+    },
+    "human_share": 0.019,
+    "reject_categories": {
+      "unstructured": 66
+    }
+  },
+  "by_project": {
+    "chicken-farm": {
+      "tickets_audited": 3,
+      "passed_by_qa": 3,
+      "manual_approvals": 0,
+      "open_after_rejection": 0,
+      "qa_rounds": 3,
+      "rejections": 0,
+      "reject_rate_per_round": 0.0,
+      "first_round_pass_share": 1.0,
+      "rounds_to_pass": {
+        "median": 1,
+        "p90": 1,
+        "max": 1,
+        "histogram": {
+          "1": 3
+        }
+      },
+      "human_share": 0.0,
+      "reject_categories": {}
+    },
+    "coom": {
+      "tickets_audited": 5,
+      "passed_by_qa": 5,
+      "manual_approvals": 0,
+      "open_after_rejection": 0,
+      "qa_rounds": 7,
+      "rejections": 2,
+      "reject_rate_per_round": 0.286,
+      "first_round_pass_share": 0.6,
+      "rounds_to_pass": {
+        "median": 1,
+        "p90": 2,
+        "max": 2,
+        "histogram": {
+          "1": 3,
+          "2": 2
+        }
+      },
+      "human_share": 0.0,
+      "reject_categories": {
+        "unstructured": 2
+      }
+    },
+    "deckspec": {
+      "tickets_audited": 11,
+      "passed_by_qa": 11,
+      "manual_approvals": 0,
+      "open_after_rejection": 0,
+      "qa_rounds": 13,
+      "rejections": 2,
+      "reject_rate_per_round": 0.154,
+      "first_round_pass_share": 0.818,
+      "rounds_to_pass": {
+        "median": 1,
+        "p90": 2,
+        "max": 2,
+        "histogram": {
+          "1": 9,
+          "2": 2
+        }
+      },
+      "human_share": 0.0,
+      "reject_categories": {
+        "unstructured": 2
+      }
+    },
+    "kanban-system": {
+      "tickets_audited": 34,
+      "passed_by_qa": 34,
+      "manual_approvals": 0,
+      "open_after_rejection": 0,
+      "qa_rounds": 42,
+      "rejections": 8,
+      "reject_rate_per_round": 0.19,
+      "first_round_pass_share": 0.765,
+      "rounds_to_pass": {
+        "median": 1.0,
+        "p90": 2,
+        "max": 2,
+        "histogram": {
+          "1": 26,
+          "2": 8
+        }
+      },
+      "human_share": 0.0,
+      "reject_categories": {
+        "unstructured": 8
+      }
+    },
+    "memberberries": {
+      "tickets_audited": 63,
+      "passed_by_qa": 63,
+      "manual_approvals": 0,
+      "open_after_rejection": 0,
+      "qa_rounds": 93,
+      "rejections": 30,
+      "reject_rate_per_round": 0.323,
+      "first_round_pass_share": 0.667,
+      "rounds_to_pass": {
+        "median": 1,
+        "p90": 2,
+        "max": 5,
+        "histogram": {
+          "1": 42,
+          "2": 16,
+          "3": 3,
+          "5": 2
+        }
+      },
+      "human_share": 0.0,
+      "reject_categories": {
+        "unstructured": 30
+      }
+    },
+    "nightwatch": {
+      "tickets_audited": 3,
+      "passed_by_qa": 1,
+      "manual_approvals": 2,
+      "open_after_rejection": 0,
+      "qa_rounds": 1,
+      "rejections": 0,
+      "reject_rate_per_round": 0.0,
+      "first_round_pass_share": 1.0,
+      "rounds_to_pass": {
+        "median": 1,
+        "p90": 1,
+        "max": 1,
+        "histogram": {
+          "1": 1
+        }
+      },
+      "human_share": 0.667,
+      "reject_categories": {}
+    },
+    "skilldeck": {
+      "tickets_audited": 33,
+      "passed_by_qa": 32,
+      "manual_approvals": 1,
+      "open_after_rejection": 0,
+      "qa_rounds": 52,
+      "rejections": 20,
+      "reject_rate_per_round": 0.385,
+      "first_round_pass_share": 0.5,
+      "rounds_to_pass": {
+        "median": 1.5,
+        "p90": 2,
+        "max": 6,
+        "histogram": {
+          "1": 16,
+          "2": 15,
+          "6": 1
+        }
+      },
+      "human_share": 0.03,
+      "reject_categories": {
+        "unstructured": 20
+      }
+    },
+    "snowball": {
+      "tickets_audited": 9,
+      "passed_by_qa": 9,
+      "manual_approvals": 0,
+      "open_after_rejection": 0,
+      "qa_rounds": 13,
+      "rejections": 4,
+      "reject_rate_per_round": 0.308,
+      "first_round_pass_share": 0.667,
+      "rounds_to_pass": {
+        "median": 1,
+        "p90": 3,
+        "max": 3,
+        "histogram": {
+          "1": 6,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "human_share": 0.0,
+      "reject_categories": {
+        "unstructured": 4
+      }
+    }
+  },
+  "longest_loops": [
+    {
+      "ref": "skilldeck/mcp-discovery/T001",
+      "rounds": 6,
+      "outcome": "passed_qa",
+      "status": "done"
+    },
+    {
+      "ref": "memberberries/release/T056",
+      "rounds": 5,
+      "outcome": "passed_qa",
+      "status": "done"
+    },
+    {
+      "ref": "memberberries/release/T087",
+      "rounds": 5,
+      "outcome": "passed_qa",
+      "status": "done"
+    },
+    {
+      "ref": "memberberries/release/T024",
+      "rounds": 3,
+      "outcome": "passed_qa",
+      "status": "done"
+    },
+    {
+      "ref": "memberberries/release/T060",
+      "rounds": 3,
+      "outcome": "passed_qa",
+      "status": "done"
+    }
+  ],
+  "notes": [
+    "A round is one kb-qa verdict from verify (approve -> done, reject -> build/blocked).",
+    "Manual approvals come from ticket frontmatter; they are not in the history log."
+  ]
+}
