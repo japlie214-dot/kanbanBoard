@@ -74,13 +74,19 @@ def ticket_metrics(ref: str, history: list[dict], meta: dict, since: Optional[da
     manual = bool(meta.get("manual_approval"))
     if manual and since is not None:
         manual = (_parse_ts(meta.get("since")) or since) >= since
-    if not rounds and not manual:
+    # v5.6 T009: decisions by kb-qa-arbiter (not kb-qa rounds).
+    arbiter = [str(e["arbiter_decision"]) for e in history if e.get("arbiter_decision")
+               and (since is None or (_parse_ts(e.get("ts")) or since) >= since)]
+    if not rounds and not manual and not arbiter:
         return None
 
     first_pass = next((i for i, r in enumerate(rounds) if r["verdict"] == "approve"), None)
     if first_pass is not None:
         outcome = "passed_qa"
         rounds_to_pass: Optional[int] = first_pass + 1
+    elif arbiter and arbiter[-1] in ("approve", "rescope"):
+        outcome = "passed_arbiter"
+        rounds_to_pass = None
     elif manual:
         outcome = "manual_approval"
         rounds_to_pass = None
@@ -95,6 +101,7 @@ def ticket_metrics(ref: str, history: list[dict], meta: dict, since: Optional[da
         "reject_categories": [c for r in rounds if r["verdict"] == "reject" for c in r["categories"]],
         "rounds_to_pass": rounds_to_pass,
         "outcome": outcome,
+        "arbiter_decisions": arbiter,
         "status": meta.get("status"),
     }
 
@@ -109,6 +116,8 @@ def _count(items: Iterable[str]) -> dict[str, int]:
 def _summary(rows: list[dict]) -> dict:
     passed = [r for r in rows if r["outcome"] == "passed_qa"]
     manual = [r for r in rows if r["outcome"] == "manual_approval"]
+    arbitrated = [r for r in rows if r.get("arbiter_decisions")]
+    escalated = [r for r in arbitrated if "escalate_human" in r["arbiter_decisions"]]
     open_rows = [r for r in rows if r["outcome"] == "open"]
     to_pass = sorted(r["rounds_to_pass"] for r in passed)
     histogram: dict[str, int] = {}
@@ -133,6 +142,11 @@ def _summary(rows: list[dict]) -> dict:
             "histogram": histogram,
         },
         "human_share": round(len(manual) / finished, 3) if finished else None,
+        # Arbiter (T009): share of audited tickets it decided, its decision mix, and how often it handed to a person.
+        "arbiter_rate": round(len(arbitrated) / len(rows), 3) if rows else None,
+        "arbiter_decisions": _count(d for r in arbitrated for d in r["arbiter_decisions"]),
+        "passed_by_arbiter": sum(1 for r in rows if r["outcome"] == "passed_arbiter"),
+        "human_escalation_rate": round(len(escalated) / len(rows), 3) if rows else None,
         # Blocking-finding categories per rejection; rejections without structured findings count as "unstructured".
         "reject_categories": _count(c for r in rows for c in r.get("reject_categories", [])),
     }

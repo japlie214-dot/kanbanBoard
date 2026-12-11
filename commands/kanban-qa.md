@@ -22,3 +22,11 @@ Launch the isolated `kb-qa` subagent to independently audit code diff, process e
    - **Claude Code (`cc`) / Claude Desktop:**
      Use the `Agent` tool with `subagent_type="kb-qa"` and prompt `"Audit ticket <ref> in workspace <repo_root> using the 4-Tier QA protocol and certify via kanban_qa."`.
 4. Report the QA verdict back to the user.
+
+**Tickets parked for the arbiter (v5.6):** a ticket that kb-qa rejected at the round cap (or after a failed
+`final_fixes` round) sits in `blocked` with `arbiter_required: true`. Check with
+`kanban_board(view="list", status="blocked")` and the ticket's frontmatter. For those, launch ONE
+`kb-qa-arbiter` subagent instead of kb-qa (Claude Code: `subagent_type="kb-qa-arbiter"`, prompt
+`"Arbitrate ticket <ref> in workspace <repo_root>: read the finding history, re-run Prove, and decide via kanban_qa arbitrate."`).
+It decides `approve`, `final_fixes`, `rescope` or (only after a failed final_fixes round) `escalate_human`.
+A ticket with `human_required: true` needs a person; do not launch another QA agent on it.

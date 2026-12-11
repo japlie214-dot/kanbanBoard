@@ -266,7 +266,7 @@ class TestV520Suite(unittest.TestCase):
         try:
             with urlopen(f"{base}/health") as r:
                 health = json.loads(r.read().decode("utf-8"))
-            self.assertIn(health["version"], ("5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3", "5.5.4", "5.5.5", "5.5.6", "5.5.7", "5.5.8", "5.6.0"))
+            self.assertIn(health["version"], ("5.2.0", "5.3.0", "5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3", "5.5.4", "5.5.5", "5.5.6", "5.5.7", "5.5.8", "5.6.0", "5.6.1"))
 
             with urlopen(f"{base}/assets/v520_logs.css") as r:
                 self.assertEqual(r.status, 200)

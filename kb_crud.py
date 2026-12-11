@@ -184,6 +184,13 @@ def days_until_purge(meta: dict[str, Any], now: datetime | None = None) -> int |
     return max(0, math.ceil(max_days - elapsed))
 
 
+def _refuse_if_parked(meta: dict, action: str) -> None:
+    """Tickets parked for kb-qa-arbiter or escalated to a person only leave through that decision (v5.6 T009, C210 F9)."""
+    for key, who in (("arbiter_required", "kb-qa-arbiter"), ("human_required", "a person (viewer Decide button)")):
+        if str(meta.get(key, "")).strip().lower() == "true":
+            raise PermissionError(f"Cannot {action} a ticket with {key}: only {who} decides it.")
+
+
 def api_retire(
     ref: str,
     reason: str,
@@ -203,6 +210,7 @@ def api_retire(
     status = str(meta.get("status") or "backlog").strip().lower()
     if status == "done":
         raise PermissionError("Cannot retire a 'done' ticket; certified done tickets are immutable history.")
+    _refuse_if_parked(meta, "retire")
 
     ts = iso_utc(now)
     meta["status"] = "backlog"
@@ -269,6 +277,7 @@ def api_rehome(
     meta, body = split_frontmatter(src.read_text(encoding="utf-8"))
     if str(meta.get("status") or "").lower() == "done":
         raise PermissionError("Cannot rehome a certified 'done' ticket (would invalidate its HMAC signature).")
+    _refuse_if_parked(meta, "rehome")  # a new ref would also detach the QA history the arbiter rules on
 
     kb_epic.ensure_rehome_epic_allowed(board, target_proj, target_epic)
     dst_dir = board / target_proj / target_epic

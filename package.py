@@ -36,6 +36,7 @@ CORE_FILES = [
     "commands/kanban-qa.md",
     "commands/kanban-status.md",
     "templates/kb-qa.md",
+    "templates/kb-qa-arbiter.md",
     "kb.py",
     "kb_cases.py",
     "kb_crud.py",

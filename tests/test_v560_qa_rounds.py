@@ -164,10 +164,19 @@ class RoundFlowTests(unittest.TestCase):
         (self.board / "QA.md").write_text("---\nmax_rounds: 1\n---\n", encoding="utf-8")
         qa = kb.api_qa_start(self.ref, self.board)
         kb.api_qa_reject(self.ref, qa["qa_nonce"], "bug\nIntent: matches Outcome", self.board, findings=[BUG])
-        self._submit(["src/app.py"])  # rejection unchecked A2; re-prove and move blocked -> verify
+        with self.assertRaises(PermissionError):  # T009: a parked ticket only leaves through the arbiter
+            self._submit(["src/app.py"])
+        # The arbiter sends it back for one final round; that round is past the cap.
+        st = kb.api_qa_start(self.ref, self.board, arbiter=True)
+        arb_ev = self.dir / "arbiter.md"
+        arb_ev.write_text("## Arbiter Decision\nfinal round\n## Findings Ruled\nF1 upheld\n## Prove Re-run\nn/a\n"
+                          f"QA.md sha256:{st['qa_rules']['sha256'][:12]}\n", encoding="utf-8")
+        kb.api_qa_arbitrate(self.ref, st["qa_nonce"], "final_fixes", "F1 stands; fix it in one last round.",
+                            self.board, evidence_path=str(arb_ev), final_fixes=["F1"])
+        self._submit(["src/app.py"])  # rejection unchecked A2; re-prove and resubmit
         qa2 = kb.api_qa_start(self.ref, self.board)
         self.assertEqual(qa2["qa_round"], 2)
-        self.assertTrue(qa2["arbiter_required"])
+        self.assertEqual(qa2["final_fixes"]["ids"], ["F1"])
         self.assertIn("past the round cap", qa2["review_guidance"])
         ev = self.dir / "qa.md"
         ev.write_text("# QA\nVerdict: PASS\n## Process & Checkpoint Audit\nA1 A2 verified.\n## Diff Review\nok\n"

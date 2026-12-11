@@ -250,7 +250,9 @@
     const avatarCls = !owner ? "unassigned" : exp ? "stale" : "";
     const reviewBtn = t.status === "verify"
       ? `<button type="button" class="btn-review" data-approve="${esc(t.ref)}">Approve →</button>`
-      : "";
+      : (t.status === "blocked" && t.human_required)
+        ? `<button type="button" class="btn-review" data-decide="${esc(t.ref)}">Decide →</button>`
+        : "";
     const topRow = activeProject
       ? `<span class="proj-badge ptag-${cidx}">${esc(t.epic || "default")}</span>`
       : `<span class="proj-badge ptag-${cidx}">${esc(t.project)}</span>
@@ -565,10 +567,13 @@
     $("slide-label-text").textContent = "Slide right to approve →";
   }
 
-  function openApproveModal(ref) {
+  let decidingChoice = null;  // set when deciding an arbiter-escalated ticket instead of approving a verify one
+
+  function openApproveModal(ref, decision) {
     approvingRef = ref;
     approvingInFlight = false;
-    $("m-ref").textContent = ref;
+    decidingChoice = decision || null;
+    $("m-ref").textContent = decision ? `${ref} — decision: ${decision}` : ref;
     $("m-approver").value = DEFAULT_APPROVER;
     $("m-reason").value = "";
     $("m-error").classList.add("hidden");
@@ -608,13 +613,14 @@
     errEl.classList.add("hidden");
 
     try {
-      const resp = await fetch("/api/ticket/manual-approve", {
+      const deciding = decidingChoice;
+      const resp = await fetch(deciding ? "/api/ticket/human-decide" : "/api/ticket/manual-approve", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Kanban-CSRF": csrfToken(),
         },
-        body: JSON.stringify({ ref: targetRef, approver, reason }),
+        body: JSON.stringify(deciding ? { ref: targetRef, decision: deciding, approver, reason } : { ref: targetRef, approver, reason }),
       });
       const data = await resp.json();
       if (!resp.ok || data.ok === false) {
@@ -742,6 +748,14 @@
       if (approveBtn) {
         e.stopPropagation();
         openApproveModal(approveBtn.dataset.approve);
+        return;
+      }
+      const decideBtn = e.target.closest("[data-decide]");
+      if (decideBtn) {
+        e.stopPropagation();
+        // Escalated by the arbiter: the person picks approve, build (send back) or backlog.
+        const choice = (window.prompt("Decision for " + decideBtn.dataset.decide + ": approve, build or backlog", "build") || "").trim().toLowerCase();
+        if (["approve", "build", "backlog"].includes(choice)) openApproveModal(decideBtn.dataset.decide, choice);
         return;
       }
       const card = e.target.closest("[data-ref]");

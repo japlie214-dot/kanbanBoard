@@ -96,11 +96,16 @@
       "memberberries/release/T090",
       "memberberries/release/T091",
       "memberberries/release/T092",
-      "memberberries/release/T093"
+      "memberberries/release/T093",
+      "memberberries/release/T094",
+      "memberberries/release/T095",
+      "memberberries/release/T096",
+      "memberberries/release/T097",
+      "memberberries/release/T098"
     ],
-    "cluster_size": 46,
-    "total_pending": 46,
+    "cluster_size": 51,
+    "total_pending": 51,
     "trigger": "cluster",
-    "nudged_at": "2026-12-10T07:37:42Z"
+    "nudged_at": "2026-12-11T05:31:25Z"
   }
 }

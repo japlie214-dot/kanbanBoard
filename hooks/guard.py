@@ -21,7 +21,7 @@ import sys
 
 # Only the user-level agent (~/.claude/agents/kb-qa.md, rendered by kb_qa_otp --sync). The plugin
 # ships no agent of its own, so a plugin-namespaced "kanban-board:kb-qa" is not a QA agent.
-QA_AGENT_TYPES = {"kb-qa"}
+QA_AGENT_TYPES = {"kb-qa", "kb-qa-arbiter"}  # v5.6 T009: the arbiter is the second QA role
 SHELL_TOOLS = {"Bash", "PowerShell"}
 
 PROTECTED_PATH_PATTERNS = [
@@ -29,20 +29,20 @@ PROTECTED_PATH_PATTERNS = [
     re.compile(r"(?:^|[\\/])\.kanban[\\/]board(?:[\\/]|$)", re.I),
     re.compile(r"(?:^|[\\/])\.qa_nonces(?:[\\/]|$)", re.I),
     re.compile(r"(?:^|[\\/])\.qa_secret$", re.I),
-    re.compile(r"(?:^|[\\/])\.qa_passkey$", re.I),
-    re.compile(r"(?:^|[\\/])agents[\\/]kb-qa\.md$", re.I),
-    re.compile(r"(?:^|[\\/])templates[\\/]kb-qa\.md$", re.I),
+    re.compile(r"(?:^|[\\/])\.qa_passkey(?:_arbiter)?$", re.I),
+    re.compile(r"(?:^|[\\/])agents[\\/]kb-qa(?:-arbiter)?\.md$", re.I),
+    re.compile(r"(?:^|[\\/])templates[\\/]kb-qa(?:-arbiter)?\.md$", re.I),
 ]
 
 PROTECTED_READ_PATTERNS = [
     re.compile(r"(?:\.qa_nonces|\.qa_secret|\.qa_passkey)", re.I),
-    re.compile(r"(?:^|[\\/])agents[\\/]kb-qa\.md$", re.I),
+    re.compile(r"(?:^|[\\/])agents[\\/]kb-qa(?:-arbiter)?\.md$", re.I),
 ]
 
 PROTECTED_CMD_PATTERNS = [
     (re.compile(r"mcp_server\.py[^\n]*--mode\s+qa", re.I), "Direct invocation of mcp_server.py --mode qa via shell is forbidden."),
     (re.compile(r"\bkb\.py\b[^\n]*\bqa[_-]?(?:start|approve|reject)\b", re.I), "QA approval via kb.py CLI is forbidden."),
-    (re.compile(r"\bapi_(?:manual_approve|qa_(?:start|approve|reject))\b", re.I), "Direct invocation of QA or manual approval Python APIs via shell is forbidden."),
+    (re.compile(r"\b(?:api_(?:manual_approve|human_decide|qa_(?:start|approve|reject|arbitrate))|mark_arbiter_required)\b", re.I), "Direct invocation of QA, arbiter or human-decision Python APIs via shell is forbidden."),
     (re.compile(r"(?:127\.0\.0\.1|localhost):789\d|manual[-_]?approve", re.I), "Calling the human web viewer approval endpoint via shell is forbidden."),
     # Secret files, kb-qa.md and board/ are checked as resolved paths in check_command, not as bare words,
     # so 'git diff -- templates/kb-qa.md' or a grep for a secret's name in the source is not blocked.
@@ -89,7 +89,7 @@ def is_protected_read_path(raw_path: str) -> bool:
     return any(p.search(norm) for p in PROTECTED_READ_PATTERNS)
 
 
-SECRET_FILE_NAMES = (".qa_passkey", ".qa_secret")
+SECRET_FILE_NAMES = (".qa_passkey", ".qa_secret", ".qa_passkey_arbiter")
 # Tools that walk directories, and flags that make other tools do so.
 _RECURSIVE_RE = re.compile(
     r"(?:^|[\s;&|(])(?:rg|find|tree|fd|du|robocopy|xcopy)(?:\.exe)?(?=\s|$)|\s-[A-Za-z]*[rR][A-Za-z]*(?=\s|$)"
@@ -162,8 +162,9 @@ def _home() -> str:
 def _secret_files() -> list[str]:
     h = _home()
     files = [h + "/.claude/agents/kb-qa.md", h + "/.gemini/config/agents/kb-qa.md",
-             h + "/.kanban/.qa_passkey", h + "/.kanban/.qa_secret"]
-    for env in ("KANBAN_QA_PASSKEY_FILE", "KANBAN_QA_SECRET_FILE"):
+             h + "/.claude/agents/kb-qa-arbiter.md",
+             h + "/.kanban/.qa_passkey", h + "/.kanban/.qa_secret", h + "/.kanban/.qa_passkey_arbiter"]
+    for env in ("KANBAN_QA_PASSKEY_FILE", "KANBAN_QA_SECRET_FILE", "KANBAN_QA_ARBITER_PASSKEY_FILE", "KANBAN_QA_ARBITER_AGENT"):
         v = os.environ.get(env, "").strip()
         if v:
             files.append(os.path.normpath(os.path.expanduser(v)).replace("\\", "/"))
@@ -178,7 +179,7 @@ def _is_secret_path(r: str) -> bool:
     low = r.lower().rstrip("/")
     name = low.rsplit("/", 1)[-1]
     return (name in SECRET_FILE_NAMES or "/.qa_nonces/" in low + "/"
-            or bool(re.search(r"(?:^|/)agents/kb-qa\.md$", low))
+            or bool(re.search(r"(?:^|/)agents/kb-qa(?:-arbiter)?\.md$", low))
             or low in {f.lower() for f in _secret_files()})
 
 
@@ -227,7 +228,7 @@ def _wildcard_hits_secret(resolved: str) -> bool:
     nrx = _glob_re(name)
     if "qa_" in name.lower() and any(nrx.fullmatch(s) for s in SECRET_FILE_NAMES + (".qa_nonces",)):
         return True  # a secret name pattern in any home or board folder
-    return bool(re.search(r"(?:^|/)agents$", parent, re.I) and nrx.fullmatch("kb-qa.md"))
+    return bool(re.search(r"(?:^|/)agents$", parent, re.I) and (nrx.fullmatch("kb-qa.md") or nrx.fullmatch("kb-qa-arbiter.md")))
 
 
 def _reaches_secret_dir(r: str, recursive: bool) -> bool:
@@ -272,8 +273,8 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
                     return f"Shell access to the Kanban board '{tok}' (resolves to {r}) is forbidden; use Kanban MCP tools."
                 if _is_secret_path(r):
                     return f"Shell access to a QA secret or the kb-qa agent file '{tok}' is forbidden."
-                if re.search(r"(?:^|/)templates/kb-qa\.md$", r, re.I) and writes:
-                    return "Modifying templates/kb-qa.md via shell is forbidden; a human edits the QA template."
+                if re.search(r"(?:^|/)templates/kb-qa(?:-arbiter)?\.md$", r, re.I) and writes:
+                    return "Modifying the QA agent templates via shell is forbidden; a human edits them."
                 if _wildcard_hits_secret(r):
                     return f"Wildcard '{tok}' can match a QA secret or kb-qa.md; name the files you need instead."
                 if _reaches_secret_dir(r, recursive):
@@ -329,7 +330,7 @@ def evaluate_claude(payload: dict) -> tuple[bool, str]:
             # Grep is recursive: a path at or above a secret folder reads kb-qa.md unless the glob rules it out.
             gpath = _resolve(base, cwd)
             glob = _expand_env(str(tool_input.get("glob") or ""))
-            names = ("kb-qa.md",) + SECRET_FILE_NAMES
+            names = ("kb-qa.md", "kb-qa-arbiter.md") + SECRET_FILE_NAMES
             glob_excludes = bool(glob) and not any(_glob_re(glob.rsplit("/", 1)[-1].replace("**", "*")).fullmatch(n) for n in names)
             if _reaches_secret_dir(gpath, True) and not glob_excludes:
                 return False, f"BLOCKED: Grep over '{base}' reaches the QA secret folder; narrow the path or the glob."

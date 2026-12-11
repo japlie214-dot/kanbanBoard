@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.6.0"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.6.1"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -57,13 +57,13 @@ CSP = (
 )
 
 
-def confirm_human_approval_os(ref: str, approver: str, reason: str) -> bool:
-    """Require a physical human click on a native OS modal dialog before moving a ticket to done."""
+def confirm_human_approval_os(ref: str, approver: str, reason: str, action: str = "Approve Kanban ticket to DONE?") -> bool:
+    """Require a physical human click on a native OS modal dialog before a human-only ticket change."""
     if os.environ.get("KANBAN_TEST_AUTO_CONFIRM") == "1":
         return True
 
     prompt = (
-        f"Approve Kanban ticket to DONE?\n\n"
+        f"{action}\n\n"
         f"Ticket: {ref}\n"
         f"Approver: {approver}\n"
         f"Reason: {reason}\n\n"
@@ -221,6 +221,9 @@ def _normalize_tickets(raw_payload: dict[str, Any]) -> tuple[list[dict[str, Any]
                     "todo_done": done_cnt,
                     "todo_total": total_cnt,
                     "depends": t.get("depends") or [],
+                    # v5.6 T009: the arbiter escalated this ticket; only a person decides it (Decide button).
+                    "human_required": str(t.get("human_required", "")).lower() == "true"
+                    or str(t.get("note") or "").startswith("[ARBITER ESCALATED]"),
                 }
                 summaries.append(summary)
                 details_by_ref[ref] = {
@@ -314,7 +317,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/5.6.0"
+    server_version = "KanbanViewer/5.6.1"
     sys_version = ""
     timeout = 15
 
@@ -422,6 +425,45 @@ class KanbanHandler(BaseHTTPRequestHandler):
 
             try:
                 res = kb.api_manual_approve(ref, approver, reason, board)
+                self.server.cache.invalidate()
+                return self._json(200, res, False)
+            except (ValueError, FileNotFoundError, PermissionError) as e:
+                return self._json(400, {"ok": False, "error": str(e)}, False)
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": f"server error: {e}"}, False)
+
+        if path == "/api/ticket/human-decide":
+            # A person decides a ticket the arbiter escalated (v5.6 T009). Same gates as manual-approve.
+            ctype = (self.headers.get("Content-Type") or "").lower()
+            if not ctype.startswith("application/json"):
+                return self._json(415, {"ok": False, "error": "Content-Type must be application/json"}, False)
+            port = self.server.server_address[1]
+            origin = (self.headers.get("Origin") or "").strip()
+            if origin not in {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}:
+                return self._json(403, {"ok": False, "error": "forbidden: invalid Origin header"}, False)
+            token = (self.headers.get("X-Kanban-CSRF") or "").strip()
+            if not token or not hmac.compare_digest(token, self.server.csrf_token):
+                return self._json(403, {"ok": False, "error": "forbidden: invalid or missing CSRF token"}, False)
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 32768:
+                    return self._json(400, {"ok": False, "error": "invalid request body size"}, False)
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except Exception as e:
+                return self._json(400, {"ok": False, "error": f"invalid json payload: {e}"}, False)
+            ref = str(payload.get("ref") or "").strip()
+            decision = str(payload.get("decision") or "").strip().lower()
+            approver = str(payload.get("approver") or "").strip()
+            reason = str(payload.get("reason") or "").strip()
+            if not ref or decision not in kb.HUMAN_DECISIONS or len(approver) < 2 or len(reason) < 10:
+                return self._json(400, {"ok": False, "error": "need ref, decision (approve|build|backlog), approver (>= 2) and reason (>= 10)"}, False)
+            action = {"approve": "Approve escalated Kanban ticket to DONE?",
+                      "build": "Send escalated Kanban ticket back to BUILD?",
+                      "backlog": "Move escalated Kanban ticket to BACKLOG?"}[decision]
+            if not confirm_human_approval_os(ref, approver, reason, action):
+                return self._json(403, {"ok": False, "error": "decision cancelled or denied at OS confirmation dialog"}, False)
+            try:
+                res = kb.api_human_decide(ref, decision, approver, reason, board)
                 self.server.cache.invalidate()
                 return self._json(200, res, False)
             except (ValueError, FileNotFoundError, PermissionError) as e:
@@ -593,7 +635,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "5.6.0",
+                    "version": "5.6.1",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -992,7 +1034,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v5.6.0 running at: {url}")
+    print(f"Kanban Board Viewer v5.6.1 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

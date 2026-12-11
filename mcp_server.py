@@ -44,7 +44,7 @@ import kb_epic
 import kb_logs
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "5.6.0"
+SERVER_VERSION = "5.6.1"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({
@@ -218,11 +218,17 @@ TOOLS = [
     },
     {
         "name": "kanban_qa",
-        "description": "RESTRICTED (--mode qa ONLY): Exclusively for kb-qa subagent to execute the 4-tier Process + Result QA protocol. 'start' fetches ticket spec + execution log + secret qa_nonce. 'approve' validates process & checkpoint audit + diff + living docs + Horse vs. Zebra evidence, signs with HMAC, and certifies to 'done'. 'reject' burns nonce and returns ticket to 'in-progress' with failure reason.",
+        "description": "RESTRICTED (--mode qa ONLY): Exclusively for the kb-qa and kb-qa-arbiter subagents. kb-qa executes the 4-tier Process + Result QA protocol. 'start' fetches ticket spec + execution log + secret qa_nonce. 'approve' validates process & checkpoint audit + diff + living docs + Horse vs. Zebra evidence, signs with HMAC, and certifies to 'done'. 'reject' burns nonce and returns ticket to 'in-progress' with failure reason.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["start", "approve", "reject"], "description": "QA action to perform"},
+                "action": {"type": "string", "enum": ["start", "approve", "reject", "arbitrate"], "description": "QA action: kb-qa uses start/approve/reject; kb-qa-arbiter uses start/arbitrate on a ticket parked with arbiter_required"},
+                "decision": {"type": "string", "enum": ["approve", "final_fixes", "rescope", "escalate_human"], "description": "arbitrate: the arbiter's decision (escalate_human only after a failed final_fixes round)"},
+                "summary": {"type": "string", "description": "arbitrate: the decision and why (>= 20 chars)"},
+                "withdrawn": {"type": "array", "items": {"type": "object"}, "description": "arbitrate approve/rescope: [{id, reason}] for each open finding the arbiter overrules"},
+                "final_fixes": {"type": "array", "items": {"type": "string"}, "description": "arbitrate final_fixes: the closed list of finding ids for one last round"},
+                "followups": {"type": "array", "items": {"type": "object"}, "description": "arbitrate rescope: [{title, outcome, findings?}] new tickets for the remaining work"},
+                "trimmed_outcome": {"type": "string", "description": "arbitrate rescope: the ## Outcome this ticket delivers now"},
                 "ref": {"type": "string", "description": "Ticket ref in 'verify' state"},
                 "qa_passkey": {"type": "string", "description": "Confidential single-use OTP from kb-qa system prompt (required)"},
                 "qa_nonce": {"type": "string", "description": "Ephemeral cryptographic nonce (required for approve/reject)"},
@@ -710,14 +716,22 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
         # Tool 7: kanban_qa (OTP-gated via auto-rotating qa_passkey)
         elif name == "kanban_qa":
             otp = str(args.get("qa_passkey") or "").strip()
-            ok_otp, otp_err = kb_qa_otp.verify_passkey(otp)
-            if not ok_otp:
+            role, otp_err = kb_qa_otp.passkey_role(otp)
+            if not role:
                 send_tool_result(req_id, otp_err, is_error=True)
                 return
-            if kb_qa_otp.contains_passkey_leak(str(args.get("note") or ""), otp):
-                send_tool_result(req_id, "FORBIDDEN: qa_passkey must never be echoed in note.", is_error=True)
-                return
+            for field in ("note", "summary"):
+                if kb_qa_otp.contains_passkey_leak(str(args.get(field) or ""), otp):
+                    send_tool_result(req_id, f"FORBIDDEN: qa_passkey must never be echoed in {field}.", is_error=True)
+                    return
             action = args["action"].lower()
+            # The key decides the role: kb-qa approves/rejects, kb-qa-arbiter arbitrates (v5.6 T009).
+            if action in ("approve", "reject") and role != "qa":
+                send_tool_result(req_id, f"FORBIDDEN: '{action}' belongs to kb-qa; the arbiter decides with action='arbitrate'.", is_error=True)
+                return
+            if action == "arbitrate" and role != "arbiter":
+                send_tool_result(req_id, "FORBIDDEN: 'arbitrate' belongs to kb-qa-arbiter; kb-qa approves or rejects.", is_error=True)
+                return
             ref = args["ref"]
             workspace = args.get("workspace")
             ev_arg = args.get("evidence_path")
@@ -729,9 +743,29 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                     send_tool_result(req_id, "FORBIDDEN: qa_passkey must never be echoed in evidence report.", is_error=True)
                     return
             if action == "start":
-                res = kb.api_qa_start(ref, board)
+                res = kb.api_qa_start(ref, board, arbiter=(role == "arbiter"))
                 text = json.dumps(res, indent=2)
                 send_tool_result(req_id, text)
+            elif action == "arbitrate":
+                if not args.get("qa_nonce") or not args.get("decision"):
+                    send_tool_result(req_id, "Error: action='arbitrate' requires 'qa_nonce', 'decision', 'summary' and 'evidence_path'.", is_error=True)
+                    return
+                res = kb.api_qa_arbitrate(
+                    ref, args.get("qa_nonce"), args.get("decision"), str(args.get("summary") or ""), board,
+                    evidence_path=ev_arg, withdrawn=args.get("withdrawn"), final_fixes=args.get("final_fixes"),
+                    followups=args.get("followups"), trimmed_outcome=args.get("trimmed_outcome"), workspace=workspace,
+                )
+                lines = [f"ARBITER {res['decision'].upper()}: {res['ref']} -> {res.get('to') or res.get('status')}"]
+                if res.get("withdrawn"):
+                    lines.append("Withdrawn: " + ", ".join(w["id"] for w in res["withdrawn"]))
+                if res.get("final_fixes"):
+                    lines.append("Final fixes (next kb-qa audit is limited to these + regressions): " + ", ".join(res["final_fixes"]))
+                if res.get("followups"):
+                    lines.append("Follow-up tickets: " + ", ".join(res["followups"]))
+                if res.get("human_required"):
+                    lines.append("Escalated: a person must decide (human_required).")
+                lines.append(f"Evidence: {res['evidence']}")
+                send_tool_result(req_id, "\n".join(lines))
             elif action == "approve":
                 qa_nonce = args.get("qa_nonce")
                 evidence_path = ev_arg
@@ -767,7 +801,7 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                 text = f"REJECTED: {res['ref']} returned {res['from']} -> {res['to']}\nReason: {res['note']}" + _qa_round_line(res)
                 send_tool_result(req_id, text)
             else:
-                send_tool_result(req_id, f"Unknown kanban_qa action: {action}. Must be 'start', 'approve', or 'reject'.", is_error=True)
+                send_tool_result(req_id, f"Unknown kanban_qa action: {action}. Must be 'start', 'approve', 'reject' or 'arbitrate'.", is_error=True)
 
         # Tool 8: kanban_case
         elif name == "kanban_case":

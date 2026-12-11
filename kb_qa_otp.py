@@ -53,6 +53,23 @@ def claude_user_agent() -> Path:
     return Path.home() / ".claude" / "agents" / "kb-qa.md"
 
 
+# v5.6 T009: the arbiter is a second QA role with its own key, so the server can tell
+# "kb-qa approves/rejects" from "kb-qa-arbiter decides a stalled ticket" by the key alone.
+ARBITER_TEMPLATE = Path(__file__).resolve().parent / "templates" / "kb-qa-arbiter.md"
+
+
+def arbiter_passkey_file() -> Path:
+    env = os.environ.get("KANBAN_QA_ARBITER_PASSKEY_FILE", "").strip()
+    if env:
+        return Path(env)
+    return passkey_file().with_name(".qa_passkey_arbiter")
+
+
+def claude_user_arbiter() -> Path:
+    env = os.environ.get("KANBAN_QA_ARBITER_AGENT", "").strip()
+    return Path(env) if env else Path.home() / ".claude" / "agents" / "kb-qa-arbiter.md"
+
+
 def render_user_agent(key: str, template: Path | None = None, target: Path | None = None) -> bool:
     """Write the user-level `kb-qa` agent from the plugin template with the current passkey."""
     template = template or AGENT_TEMPLATE
@@ -88,16 +105,16 @@ def _restrict_file_permissions(path: Path):
         pass
 
 
-def load_passkey() -> str | None:
-    p = passkey_file()
+def load_passkey(path: Path | None = None) -> str | None:
+    p = path or passkey_file()
     if not p.is_file():
         return None
     val = p.read_text(encoding="utf-8").strip()
     return val or None
 
 
-def write_passkey(key: str) -> Path:
-    p = passkey_file()
+def write_passkey(key: str, path: Path | None = None) -> Path:
+    p = path or passkey_file()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(key + "\n", encoding="utf-8", newline="\n")
@@ -169,6 +186,30 @@ def verify_passkey(provided: str | None) -> tuple[bool, str]:
     return True, ""
 
 
+def ensure_arbiter_passkey(force_rotate: bool = False) -> str:
+    """The arbiter's own key (never the same file as kb-qa's)."""
+    p = arbiter_passkey_file()
+    key = None if force_rotate else load_passkey(p)
+    if not key or not is_wellformed_passkey(key):
+        key = generate_passkey()
+        while key == load_passkey():
+            key = generate_passkey()
+        write_passkey(key, p)
+    return key
+
+
+def passkey_role(provided: str | None) -> tuple[str | None, str]:
+    """Which QA role a qa_passkey belongs to: 'qa' (kb-qa), 'arbiter' (kb-qa-arbiter) or None with the reason."""
+    ok, err = verify_passkey(provided)
+    if ok:
+        return "qa", ""
+    cand = str(provided or "").strip()
+    arb = load_passkey(arbiter_passkey_file())
+    if cand and arb and is_wellformed_passkey(arb) and hmac.compare_digest(cand, arb):
+        return "arbiter", ""
+    return None, err
+
+
 def contains_passkey_leak(text: str | None, passkey: str | None = None) -> bool:
     """Return True if the secret passkey appears inside a note or evidence file."""
     key = passkey or load_passkey()
@@ -191,11 +232,16 @@ def main(argv: list[str] | None = None) -> int:
     try:
         key, updated = ensure_and_inject_passkey()
         rendered = render_user_agent(key)
+        arbiter_rendered = False
+        if ARBITER_TEMPLATE.is_file():
+            arbiter_rendered = render_user_agent(ensure_arbiter_passkey(), ARBITER_TEMPLATE, claude_user_arbiter())
     except Exception as exc:  # a hook must never break session start
         sys.stderr.write(f"kb_qa_otp sync failed: {type(exc).__name__}: {exc}\n")
         return 0
     if not rendered:
         sys.stderr.write(f"kb_qa_otp: template missing, kb-qa agent not rendered: {AGENT_TEMPLATE}\n")
+    if not arbiter_rendered:
+        sys.stderr.write(f"kb_qa_otp: arbiter template missing, kb-qa-arbiter not rendered: {ARBITER_TEMPLATE}\n")
     sys.stderr.write(f"kb_qa_otp: passkey synced into {len(updated)} kb-qa.md file(s)\n")
     return 0
 

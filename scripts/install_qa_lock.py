@@ -102,6 +102,8 @@ CLAUDE_DENY_RULES = [
     "Read(**/.qa_passkey)",
     "Read(**/.qa_nonces/**)",
     "Read(**/agents/kb-qa.md)",
+    "Read(**/.qa_passkey_arbiter)",
+    "Read(**/agents/kb-qa-arbiter.md)",
     "Edit(**/kanbanBoard/board/**)",
     "Edit(**/.kanban/board/**)",
 ]
