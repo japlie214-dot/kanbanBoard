@@ -12,6 +12,7 @@ while providing:
 Note: No banned epic slugs and no ticket-count bloat nudges (T999 is the literal limit).
 """
 from __future__ import annotations
+import kb_fs
 
 import re
 from pathlib import Path
@@ -131,7 +132,7 @@ def ensure_epic_ready_for_write(
             body = epic_body.strip()
             updated = True
         if updated:
-            p.write_text(render_frontmatter(meta, body), encoding="utf-8", newline="\n")
+            kb_fs.atomic_write_text(p, render_frontmatter(meta, body), newline="\n")
         return {"created": False, "epic": ep, "state": state}
 
     # Brand-new epic: require a concrete outcome summary
@@ -147,7 +148,7 @@ def ensure_epic_ready_for_write(
         "summary": str(epic_summary).strip(),
         "repo": ".",
     }
-    p.write_text(render_frontmatter(meta, (epic_body or "").strip()), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(p, render_frontmatter(meta, (epic_body or "").strip()), newline="\n")
     return {"created": True, "epic": ep, "state": "active"}
 
 
@@ -177,7 +178,7 @@ def ensure_rehome_epic_allowed(
         summary = f"Feature work grouped under {ep}"
     p.parent.mkdir(parents=True, exist_ok=True)
     meta = {"name": ep, "state": "active", "summary": summary, "repo": "."}
-    p.write_text(render_frontmatter(meta, (epic_body or "").strip()), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(p, render_frontmatter(meta, (epic_body or "").strip()), newline="\n")
     return {"created": True, "epic": ep, "state": "active"}
 
 
@@ -201,7 +202,7 @@ def set_epic_state(board: Path, project: str, epic: str, state: str) -> Dict[str
     old_state = str(meta.get("state") or "active").strip().lower()
     meta["name"] = meta.get("name") or ep
     meta["state"] = new_state
-    p.write_text(render_frontmatter(meta, body), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(p, render_frontmatter(meta, body), newline="\n")
     return {
         "ok": True,
         "project": proj,

@@ -36,6 +36,7 @@ import kb_doc_runner
 import kb_doc_store
 import kb_ergonomics
 import kb_history
+import kb_qa_metrics
 import kb_qa_otp
 import kb_version
 import kb_identity
@@ -43,7 +44,7 @@ import kb_epic
 import kb_logs
 
 SERVER_NAME = "kanban"
-SERVER_VERSION = "5.5.5"
+SERVER_VERSION = "5.5.6"
 _VIEWER_PORT: Optional[int] = None
 
 WORK_TOOL_NAMES = frozenset({
@@ -74,8 +75,8 @@ TOOLS = [
             "properties": {
                 "view": {
                     "type": "string",
-                    "enum": ["overview", "init", "list", "lint", "logs"],
-                    "description": "Action mode: 'overview' (default), 'init' (initialize board & project/epic), 'list', 'lint', or 'logs' (unified wide-event query + LLM digest)",
+                    "enum": ["overview", "init", "list", "lint", "logs", "qa_metrics"],
+                    "description": "Action mode: 'overview' (default), 'init' (initialize board & project/epic), 'list', 'lint', 'logs' (unified wide-event query + LLM digest), or 'qa_metrics' (QA rounds-to-pass, first-round pass share, human approvals; optional project and since)",
                     "default": "overview"
                 },
                 "project": {"type": "string", "description": "Project slug (used for filter or initialization)"},
@@ -83,6 +84,7 @@ TOOLS = [
                 "page": {"type": "integer", "description": "1-based page number (default 1)"},
                 "page_size": {"type": "integer", "description": "Items per page (default 25, max 100)"},
                 "q": {"type": "string", "description": "Optional search query across ref, title, owner"},
+                "since": {"type": "string", "description": "ISO date/time; for view='qa_metrics', only QA verdicts at or after it count"},
                 "level": {"type": "string", "description": "Optional log level filter (info, warn, error) for view='logs'"},
                 "source": {"type": "string", "description": "Optional log source filter (mcp, hook, doc, viewer) for view='logs'"},
                 "trace_id": {"type": "string", "description": "Optional trace_id filter for view='logs'"},
@@ -430,6 +432,13 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                             lines.append(f"  ⚠ {w}")
                     text = "\n".join(lines)
                 send_tool_result(req_id, text, is_error=bool(errors))
+            elif view == "qa_metrics":
+                try:
+                    res = kb_qa_metrics.compute(board, project=project, since=args.get("since"))
+                except ValueError as e:
+                    send_tool_result(req_id, f"Error: {e}", is_error=True)
+                    return
+                send_tool_result(req_id, json.dumps(res, indent=2))
             elif view == "logs":
                 res = _handle_kanban_board_logs(board, args)
                 send_tool_result(req_id, json.dumps(res, indent=2))
@@ -937,6 +946,11 @@ def main():
     board = Path(args.board_root).resolve() if args.board_root else kb.board_root()
     mode = args.mode
     server_name = f"{SERVER_NAME}-qa" if mode == "qa" else SERVER_NAME
+
+    # JSON-RPC over stdio is UTF-8. Windows pipes default to the ANSI codepage (cp1252),
+    # which turns every non-ASCII argument into mojibake. Bad bytes are replaced, not fatal.
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8")
 
     for line in sys.stdin:
         line = line.strip()

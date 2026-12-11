@@ -221,7 +221,7 @@ class TestV540ConstraintChainAndTTS(unittest.TestCase):
         base = f"http://127.0.0.1:{port}"
         try:
             with urlopen(f"{base}/health") as r:
-                self.assertIn(json.loads(r.read().decode("utf-8"))["version"], ("5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3", "5.5.4", "5.5.5"))
+                self.assertIn(json.loads(r.read().decode("utf-8"))["version"], ("5.4.0", "5.4.1", "5.5.0", "5.5.1", "5.5.2", "5.5.3", "5.5.4", "5.5.5", "5.5.6"))
                 self.assertIn("media-src 'self'", r.headers.get("Content-Security-Policy", ""))
             with urlopen(f"{base}/api/doc/audio?project=demo&slug=core&file=manifest.json") as r:
                 self.assertEqual(r.status, 200)

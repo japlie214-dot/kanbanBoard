@@ -9,7 +9,7 @@ Exposes:
   - GET /api/board        -> Board JSON (?summary=1 strips heavy bodies/docs for 10x scale)
   - GET /api/ticket?ref=  -> On-demand full ticket detail (body, dag_nodes, execution_log, docs)
   - GET /events           -> Server-Sent Events stream for live board updates
-  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.5.5"}
+  - GET /health           -> Health check {"ok": true, "mode": "viewer+human-approve", "version": "5.5.6"}
   - POST /api/ticket/manual-approve -> Human-only approval gated by CSRF, Origin, and native OS dialog
 """
 from __future__ import annotations
@@ -43,6 +43,7 @@ import kb_doc_v401
 import kb_doc_export
 import kb_crud
 import kb_history
+import kb_qa_metrics
 import kb_logs
 
 HOST = "127.0.0.1"
@@ -312,7 +313,7 @@ class BoardCache:
 
 
 class KanbanHandler(BaseHTTPRequestHandler):
-    server_version = "KanbanViewer/5.5.5"
+    server_version = "KanbanViewer/5.5.6"
     sys_version = ""
     timeout = 15
 
@@ -591,7 +592,7 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "mode": "viewer+human-approve",
-                    "version": "5.5.5",
+                    "version": "5.5.6",
                     "port": self.server.server_address[1],
                 },
                 head,
@@ -625,6 +626,14 @@ class KanbanHandler(BaseHTTPRequestHandler):
                 return self._json(200, kb_cases.api_case_show(cid, self.server.board), head)
             except FileNotFoundError as e:
                 return self._json(404, {"ok": False, "error": str(e)}, head)
+
+        if path == "/api/qa-metrics":
+            proj = (qs.get("project") or [""])[0].strip() or None
+            since = (qs.get("since") or [""])[0].strip() or None
+            try:
+                return self._json(200, {"ok": True, **kb_qa_metrics.compute(self.server.board, project=proj, since=since)}, head)
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)}, head)
 
         if path == "/api/history":
             ref = (qs.get("ref") or [""])[0].strip()
@@ -978,7 +987,7 @@ def find_available_server(board: Path, preferred_port: int = DEFAULT_PORT, max_a
 def run_server(board: Path, port: int = DEFAULT_PORT, open_browser: bool = True, verbose: bool = False):
     server, bound_port = find_available_server(board, port, verbose=verbose)
     url = f"http://{HOST}:{bound_port}"
-    print(f"Kanban Board Viewer v5.5.5 running at: {url}")
+    print(f"Kanban Board Viewer v5.5.6 running at: {url}")
     print("Press Ctrl+C to stop.")
 
     if open_browser:

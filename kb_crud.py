@@ -9,6 +9,7 @@ Stdlib-only module designed for KanbanBoard:
   - paginate_items() + compact_ticket_row(): Bounded, LLM-context-friendly pagination & filtering.
 """
 from __future__ import annotations
+import kb_fs
 
 import kb_epic
 
@@ -217,7 +218,7 @@ def api_retire(
 
     log_line = f"- [{ts}] [RETIRED] {reason_clean} | auto-purge in {purge_after_days}d if still in backlog"
     new_body = append_execution_log(body, log_line)
-    path.write_text(render_frontmatter(meta, new_body), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(path, render_frontmatter(meta, new_body), newline="\n")
 
     return {
         "ok": True,
@@ -244,7 +245,7 @@ def api_restore(ref: str, board: Path, note: str = "Restored to active backlog",
 
     log_line = f"- [{ts}] [RESTORED] {meta['note']}"
     new_body = append_execution_log(body, log_line)
-    path.write_text(render_frontmatter(meta, new_body), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(path, render_frontmatter(meta, new_body), newline="\n")
     return {"ok": True, "ref": ref, "status": meta.get("status", "backlog"), "retired": False}
 
 
@@ -279,7 +280,7 @@ def api_rehome(
     ts = iso_utc(now)
     new_ref = f"{target_proj}/{target_epic}/{tid}"
     new_body = append_execution_log(body, f"- [{ts}] [REHOMED] {ref} -> {new_ref}")
-    dst.write_text(render_frontmatter(meta, new_body), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(dst, render_frontmatter(meta, new_body), newline="\n")
     src.unlink()
     return {"ok": True, "old_ref": ref, "new_ref": new_ref}
 

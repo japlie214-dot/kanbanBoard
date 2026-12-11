@@ -50,6 +50,8 @@ CORE_FILES = [
     "kb_ergonomics.py",
     "kb_epic.py",
     "kb_history.py",
+    "kb_fs.py",
+    "kb_qa_metrics.py",
     "kb_identity.py",
     "kb_identity_hook.py",
     "kb_logs.py",

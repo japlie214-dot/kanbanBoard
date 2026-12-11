@@ -14,6 +14,7 @@ Key Architectural Features:
 - Secure File Attachments & Documentation (docs: []).
 """
 from __future__ import annotations
+import kb_fs
 
 import kb_epic
 
@@ -1151,7 +1152,7 @@ def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: 
         template_body
     )
     with board_lock(board):
-        path.write_text(content, encoding="utf-8")
+        kb_fs.atomic_write_text(path, content)
 
     fref = full_ref(path, board)
     return {"ref": fref, "path": str(path), "status": "backlog", "title": title}
@@ -1338,7 +1339,7 @@ def api_move(
             if qa_signature:
                 meta["qa_signature"] = qa_signature
 
-        path.write_text(render_frontmatter(meta, body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     fref = full_ref(path, board)
     try:
@@ -1428,7 +1429,7 @@ def api_claim(
             else:
                 body = body.rstrip() + f"\n\n## Handover{audit_entry}\n"
 
-        path.write_text(render_frontmatter(meta, body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     return {
         "ref": full_ref(path, board),
@@ -1452,7 +1453,7 @@ def api_unclaim(ref: str, agent_id: str, board: Path) -> dict:
             raise PermissionError(f"Cannot unclaim: ticket is claimed by '{cur_owner.get('agent')}', not '{agent_id}'.")
 
         meta["owner"] = None
-        path.write_text(render_frontmatter(meta, body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     return {"ref": full_ref(path, board), "owner": None, "unclaimed": True}
 
@@ -1579,7 +1580,7 @@ def api_checkpoint(
             else:
                 body = body.rstrip() + f"\n\n## Handover\n{entry}\n"
 
-        path.write_text(render_frontmatter(meta, body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     updated_nodes, _ = parse_todo_tree(body)
     return {
@@ -1640,7 +1641,7 @@ def api_ticket_edit(
                 else:
                     cur_body = cur_body.rstrip() + f"\n\n## {heading}\n{new_val.strip()}\n"
 
-        path.write_text(render_frontmatter(meta, cur_body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, cur_body))
 
     return {"ref": full_ref(path, board), "status": meta.get("status"), "updated": True}
 
@@ -1678,7 +1679,7 @@ def api_attach(ref: str, file_path: str, description: str, board: Path) -> dict:
         })
         meta["attachments"] = attachments
 
-        path.write_text(render_frontmatter(meta, body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     return {
         "ref": full_ref(path, board),
@@ -1710,7 +1711,7 @@ def api_detach(ref: str, name: str, board: Path) -> dict:
             except OSError:
                 pass
 
-        path.write_text(render_frontmatter(meta, body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     return {"ref": full_ref(path, board), "detached": name}
 
@@ -1745,7 +1746,7 @@ def api_doc(
 
     if action == "write":
         target_dir.mkdir(parents=True, exist_ok=True)
-        target_file.write_text(content.strip() + "\n", encoding="utf-8")
+        kb_fs.atomic_write_text(target_file, content.strip() + "\n")
         return {"action": "write", "path": str(target_file), "size": len(content)}
     elif action == "read":
         if not target_file.exists():
@@ -1975,7 +1976,7 @@ def _uncheck_mandatory_acceptance(path: Path) -> int:
     pat = re.compile(r"^(\s*-\s*\[)[xX](\]\s*[^\n]*\[ACCEPTANCE:MANDATORY\])", re.M)
     new_text, count = pat.subn(r"\g<1> \g<2>", text)
     if count:
-        path.write_text(new_text, encoding="utf-8", newline="\n")
+        kb_fs.atomic_write_text(path, new_text, newline="\n")
     return count
 
 
@@ -2070,7 +2071,7 @@ def api_manual_approve(
         meta["owner"] = None
 
         burn_qa_nonce(path, board)
-        path.write_text(render_frontmatter(meta, body), encoding="utf-8")
+        kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     return {
         "ok": True,
@@ -2441,7 +2442,7 @@ def main():
                         fref = full_ref(f, board)
                         sig = compute_qa_signature(fref, meta["qa_evidence_sha256"], secret)
                         meta["qa_signature"] = sig
-                        f.write_text(render_frontmatter(meta, body), encoding="utf-8")
+                        kb_fs.atomic_write_text(f, render_frontmatter(meta, body))
                         print(f"Backfilled qa_signature for {fref}")
             if args.strict:
                 os.environ["KANBAN_REQUIRE_QA_SIGNATURE"] = "1"

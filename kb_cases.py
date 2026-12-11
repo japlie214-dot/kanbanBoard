@@ -8,6 +8,7 @@ Replaces disconnected `evidence/*.md` files with structured Case threads stored 
   - Auto-archives stale Cases into `board/_cases/_archive/YYYY/` once all linked tickets are deleted or done >= 180 days.
 """
 from __future__ import annotations
+import kb_fs
 
 import json
 import math
@@ -194,7 +195,7 @@ def api_case_create(
     if stored_att:
         md_body += "\n### Attachments\n" + "\n".join(f"- `{a}`" for a in stored_att) + "\n"
 
-    cpath.write_text(kb_crud.render_frontmatter(meta, md_body), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(cpath, kb_crud.render_frontmatter(meta, md_body), newline="\n")
     return {
         "ok": True,
         "id": cid,
@@ -247,7 +248,7 @@ def api_case_reply(
     if new_att:
         reply_md += "\n### Attachments\n" + "\n".join(f"- `{a}`" for a in new_att) + "\n"
 
-    cpath.write_text(kb_crud.render_frontmatter(meta, existing_body.rstrip() + "\n" + reply_md), encoding="utf-8", newline="\n")
+    kb_fs.atomic_write_text(cpath, kb_crud.render_frontmatter(meta, existing_body.rstrip() + "\n" + reply_md), newline="\n")
     return {"ok": True, "id": cid, "updated_at": ts, "attachments_added": new_att}
 
 

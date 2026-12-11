@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""kb_qa_metrics.py - Read-only QA loop metrics for a Kanban board (v5.6 T002a).
+
+A QA *round* is one kb-qa verdict: a `verify -> done` (approve) or
+`verify -> build|blocked` (reject) transition recorded with actor `kb-qa`
+in `board/.history/`. Human approvals bypass the history log, so they are
+read from the ticket's `manual_approval` frontmatter instead.
+
+Nothing here writes to the board. `--write-baseline` writes a JSON snapshot
+to a path outside the board (default evals/qa/baseline.json).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import statistics
+import sys
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import kb
+import kb_history
+
+QA_ACTOR = "kb-qa"
+REJECT_TARGETS = ("build", "blocked")
+SCHEMA_VERSION = 1
+
+
+def _parse_ts(value: Any) -> Optional[datetime.datetime]:
+    if not value:
+        return None
+    text = str(value).strip().replace("Z", "+00:00")
+    try:
+        ts = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        try:
+            ts = datetime.datetime.fromisoformat(text[:10])
+        except ValueError:
+            return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=datetime.timezone.utc)
+    return ts
+
+
+def qa_rounds(history: Iterable[dict]) -> list[dict]:
+    """Return the kb-qa verdicts in a ticket's history, oldest first."""
+    rounds = []
+    for e in history:
+        if e.get("actor") != QA_ACTOR or e.get("from") != "verify":
+            continue
+        to = e.get("to")
+        if to == "done":
+            rounds.append({"ts": e.get("ts"), "verdict": "approve"})
+        elif to in REJECT_TARGETS:
+            rounds.append({"ts": e.get("ts"), "verdict": "reject"})
+    return rounds
+
+
+def ticket_metrics(ref: str, history: list[dict], meta: dict, since: Optional[datetime.datetime] = None) -> Optional[dict]:
+    """Summarise one ticket's QA journey, or None if it never reached a verdict in the window."""
+    rounds = qa_rounds(history)
+    if since is not None:
+        rounds = [r for r in rounds if (_parse_ts(r["ts"]) or since) >= since]
+    manual = bool(meta.get("manual_approval"))
+    if manual and since is not None:
+        manual = (_parse_ts(meta.get("since")) or since) >= since
+    if not rounds and not manual:
+        return None
+
+    first_pass = next((i for i, r in enumerate(rounds) if r["verdict"] == "approve"), None)
+    if first_pass is not None:
+        outcome = "passed_qa"
+        rounds_to_pass: Optional[int] = first_pass + 1
+    elif manual:
+        outcome = "manual_approval"
+        rounds_to_pass = None
+    else:
+        outcome = "open"
+        rounds_to_pass = None
+    return {
+        "ref": ref,
+        "project": ref.split("/", 1)[0],
+        "rounds": len(rounds),
+        "rejections": sum(1 for r in rounds if r["verdict"] == "reject"),
+        "rounds_to_pass": rounds_to_pass,
+        "outcome": outcome,
+        "status": meta.get("status"),
+    }
+
+
+def _summary(rows: list[dict]) -> dict:
+    passed = [r for r in rows if r["outcome"] == "passed_qa"]
+    manual = [r for r in rows if r["outcome"] == "manual_approval"]
+    open_rows = [r for r in rows if r["outcome"] == "open"]
+    to_pass = sorted(r["rounds_to_pass"] for r in passed)
+    histogram: dict[str, int] = {}
+    for n in to_pass:
+        histogram[str(n)] = histogram.get(str(n), 0) + 1
+    finished = len(passed) + len(manual)
+    total_rounds = sum(r["rounds"] for r in rows)
+    total_rejections = sum(r["rejections"] for r in rows)
+    return {
+        "tickets_audited": len(rows),
+        "passed_by_qa": len(passed),
+        "manual_approvals": len(manual),
+        "open_after_rejection": len(open_rows),
+        "qa_rounds": total_rounds,
+        "rejections": total_rejections,
+        "reject_rate_per_round": round(total_rejections / total_rounds, 3) if total_rounds else None,
+        "first_round_pass_share": round(sum(1 for n in to_pass if n == 1) / len(to_pass), 3) if to_pass else None,
+        "rounds_to_pass": {
+            "median": statistics.median(to_pass) if to_pass else None,
+            "p90": to_pass[min(len(to_pass) - 1, int(0.9 * len(to_pass)))] if to_pass else None,
+            "max": to_pass[-1] if to_pass else None,
+            "histogram": histogram,
+        },
+        "human_share": round(len(manual) / finished, 3) if finished else None,
+        # Rejections carry free-text notes until structured findings (T001) land.
+        "reject_categories": {"unstructured": total_rejections} if total_rejections else {},
+    }
+
+
+def compute(board: Path, project: Optional[str] = None, since: Optional[str] = None, top: int = 5) -> dict:
+    """Board-wide QA loop metrics. Read-only."""
+    since_ts = _parse_ts(since) if since else None
+    if since and since_ts is None:
+        raise ValueError(f"Invalid 'since' timestamp: {since!r} (use ISO 8601, e.g. 2026-12-01)")
+    rows: list[dict] = []
+    for t in kb.api_list(board, project):
+        ref = t["ref"]
+        try:
+            meta, _ = kb.parse_frontmatter(Path(t["path"]).read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        row = ticket_metrics(ref, kb_history.read_history(ref, board), meta, since_ts)
+        if row:
+            rows.append(row)
+
+    by_project: dict[str, dict] = {}
+    for slug in sorted({r["project"] for r in rows}):
+        by_project[slug] = _summary([r for r in rows if r["project"] == slug])
+
+    loops = sorted((r for r in rows if r["rounds"] > 1), key=lambda r: (-r["rounds"], r["ref"]))[:top]
+    return {
+        "schema": SCHEMA_VERSION,
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "window": {"project": project, "since": since},
+        "totals": _summary(rows),
+        "by_project": by_project,
+        "longest_loops": [{k: r[k] for k in ("ref", "rounds", "outcome", "status")} for r in loops],
+        "notes": [
+            "A round is one kb-qa verdict from verify (approve -> done, reject -> build/blocked).",
+            "Manual approvals come from ticket frontmatter; they are not in the history log.",
+        ],
+    }
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Read-only QA loop metrics for a Kanban board")
+    ap.add_argument("--board", default=None, help="Board directory (default: kb.board_root())")
+    ap.add_argument("--project", default=None)
+    ap.add_argument("--since", default=None, help="ISO date/time; only verdicts at or after it count")
+    ap.add_argument("--write-baseline", nargs="?", const=str(ROOT / "evals" / "qa" / "baseline.json"), default=None,
+                    help="Also write the result as JSON to this path (default evals/qa/baseline.json)")
+    args = ap.parse_args(argv)
+
+    board = Path(args.board).resolve() if args.board else kb.board_root()
+    res = compute(board, project=args.project, since=args.since)
+    text = json.dumps(res, indent=2)
+    if args.write_baseline:
+        out = Path(args.write_baseline)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+    sys.stdout.write(text + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
