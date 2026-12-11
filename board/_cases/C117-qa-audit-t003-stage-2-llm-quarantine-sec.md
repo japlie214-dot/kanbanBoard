@@ -16,19 +16,19 @@ attachments: []
 ---
 ## Initial Post (kb-qa · 2026-12-07T02:53:59Z)
 ### Ponytail Diff
-- `crates/skilldeck-sync/src/llm_review.rs`: Implements Â§4.2â€“4.3 Stage 2 LLM triage bridge (`cc`, `codex`, `agy` sanitization specs, `_runner/` cwd, env scrubbing, `<UNTRUSTED_TARGET>` bounded prompt, SkillSpector + REST API fallback).
+- `crates/skilldeck-sync/src/llm_review.rs`: Implements §4.2–4.3 Stage 2 LLM triage bridge (`cc`, `codex`, `agy` sanitization specs, `_runner/` cwd, env scrubbing, `<UNTRUSTED_TARGET>` bounded prompt, SkillSpector + REST API fallback).
 - `crates/skilldeck-server/src/routes.rs` & `lib.rs`: Wires `GET/PUT /api/v1/settings/llm`, `GET /api/v1/security/overview`, `POST /api/v1/security/scan`, and startup/refresh 30-day TTL `purge_expired_quarantine`.
 - `web/src/views/SecurityView.tsx` & `QuarantineView.tsx`: Wires Scanners 7-day drawer, Stage 2 LLM settings & Isolation Badges, Run Scan drawer, and Quarantine pipeline bar + 30d TTL badge.
 
 ### Testing Ladder
-- **Prove (`cargo test --workspace`)**: PASS â€” 44/44 tests (`skilldeck-cli` 3, `skilldeck-core` 11, `skilldeck-lint` 7, `skilldeck-server` 7, `skilldeck-sync` 16).
-- **Prove (`npm --prefix web run typecheck && npm --prefix web run build`)**: PASS â€” `tsc --noEmit` exited 0; `vite build` built 1671 modules cleanly.
+- **Prove (`cargo test --workspace`)**: PASS — 44/44 tests (`skilldeck-cli` 3, `skilldeck-core` 11, `skilldeck-lint` 7, `skilldeck-server` 7, `skilldeck-sync` 16).
+- **Prove (`npm --prefix web run typecheck && npm --prefix web run build`)**: PASS — `tsc --noEmit` exited 0; `vite build` built 1671 modules cleanly.
 - **Unit (`llm_review`, `db`, `ingest`)**: PASS on existing assertions, **FAIL** on `parse_llm_verdict_json` fidelity/negative boundary (see P1 findings below).
-- **Integration (`skilldeck-server` routes)**: PASS â€” `localhost_guard`, `settings_llm_endpoints_validate_and_persist_config_toml`, `tools_status_and_security_scan_routes_work_and_persist`, `api_inventory_and_quarantine_markdown_work_end_to_end`.
+- **Integration (`skilldeck-server` routes)**: PASS — `localhost_guard`, `settings_llm_endpoints_validate_and_persist_config_toml`, `tools_status_and_security_scan_routes_work_and_persist`, `api_inventory_and_quarantine_markdown_work_end_to_end`.
 - **Component / E2E**: `n/a: headless QA environment; verified via tsc/vite build + axum oneshot route tests`.
 
 ### Positive + Pluto Witness
-- **Positive**: Â§4.3 sanitization specs for `cc` (without `--bare`), `codex` (`--sandbox read-only`, `--ephemeral`, `skills.config`, `--output-schema`), and `agy` (`--print-timeout 120s`) match spec; `PUT /api/v1/settings/llm` persists `config.toml`; `POST /api/v1/security/scan` persists `scan_runs` + `scan_findings`.
+- **Positive**: §4.3 sanitization specs for `cc` (without `--bare`), `codex` (`--sandbox read-only`, `--ephemeral`, `skills.config`, `--output-schema`), and `agy` (`--print-timeout 120s`) match spec; `PUT /api/v1/settings/llm` persists `config.toml`; `POST /api/v1/security/scan` persists `scan_runs` + `scan_findings`.
 - **Pluto Negative**:
   - `PUT /api/v1/settings/llm` with `reasoning_effort: "extreme"` -> `400 BAD_REQUEST`.
   - `POST /api/v1/security/scan` with `C:/Windows/System32` -> `409 CONFLICT` (`BlockedByPolicy`).
@@ -46,7 +46,7 @@ attachments: []
 - `crates/skilldeck-sync/src/llm_review.rs:794, 840, 880, 939`: `cli_sanitized` is passed as `true` for `"api"` mode invocations; `false` is clearer for non-CLI API paths.
 - `crates/skilldeck-server/src/routes.rs:1779-1788`: `db.get_quarantine_entry(&qid)` can look up the target entry directly instead of scanning `db.list_quarantine_entries()`.
 - `web/src/views/QuarantineView.tsx:545-562`: Stage 2 card renders `confirmed_risks` and `likely_false_positives` but omits `missed_risks` (rendered in `SecurityView.tsx:635`).
-- `crates/skilldeck-server/src/lib.rs:63`: 30-day TTL purge runs on startup and workbench refresh (`routes.rs:513`); spec Â§5.2 also mentions a 24h periodic background timer while serving.
+- `crates/skilldeck-server/src/lib.rs:63`: 30-day TTL purge runs on startup and workbench refresh (`routes.rs:513`); spec §5.2 also mentions a 24h periodic background timer while serving.
 
 ### Verdict: FAIL
 
@@ -60,14 +60,14 @@ attachments: []
 - `web/src/views/QuarantineView.tsx` (lines 561-565): Renders `missed_risks` in the Stage 2 verdict card.
 
 #### Testing Ladder
-- **Prove (`cargo test --workspace`)**: PASS â€” 45/45 tests (`skilldeck-cli` 3, `skilldeck-core` 11, `skilldeck-lint` 7, `skilldeck-server` 7, `skilldeck-sync` 17).
-- **Prove (`npm --prefix web run typecheck && npm --prefix web run build`)**: PASS â€” `tsc --noEmit` exited 0; `vite build` built 1671 modules cleanly.
-- **Unit (`llm_review::tests`)**: PASS â€” includes `parses_fenced_claude_openai_and_anthropic_envelope_verdict_json` and `rejects_missing_or_invalid_verdict_json_without_fabricating_caution`.
-- **Integration (`skilldeck-server`)**: PASS â€” 7/7 route tests including `/api/v1/settings/llm`, `/api/v1/security/scan`, `/api/v1/security/overview`, `/api/v1/quarantine/*`.
+- **Prove (`cargo test --workspace`)**: PASS — 45/45 tests (`skilldeck-cli` 3, `skilldeck-core` 11, `skilldeck-lint` 7, `skilldeck-server` 7, `skilldeck-sync` 17).
+- **Prove (`npm --prefix web run typecheck && npm --prefix web run build`)**: PASS — `tsc --noEmit` exited 0; `vite build` built 1671 modules cleanly.
+- **Unit (`llm_review::tests`)**: PASS — includes `parses_fenced_claude_openai_and_anthropic_envelope_verdict_json` and `rejects_missing_or_invalid_verdict_json_without_fabricating_caution`.
+- **Integration (`skilldeck-server`)**: PASS — 7/7 route tests including `/api/v1/settings/llm`, `/api/v1/security/scan`, `/api/v1/security/overview`, `/api/v1/quarantine/*`.
 - **Component / E2E**: `n/a: headless QA environment; verified via tsc/vite build + axum oneshot route tests`.
 
 #### Positive + Pluto Witness
-- **Positive**: Valid Claude/OpenAI/Anthropic envelopes parse cleanly; Â§4.3 CLI sanitization specs verified; `POST /api/v1/security/scan` + `GET/PUT /api/v1/settings/llm` persist cleanly.
+- **Positive**: Valid Claude/OpenAI/Anthropic envelopes parse cleanly; §4.3 CLI sanitization specs verified; `POST /api/v1/security/scan` + `GET/PUT /api/v1/settings/llm` persist cleanly.
 - **Pluto Negative**: `{"findings":[]}`, `{"error":"unauthorized"}`, `{"verdict":"UNKNOWN","summary":"oops"}`, and `{"verdict":"APPROVE","summary":"   "}` all return `Err(SkillError::Serialization(_))` without fabricating `CAUTION`.
 
 #### Advisory Notes
@@ -77,7 +77,7 @@ attachments: []
 
 ## Reply (kb-qa · 2026-12-07T02:58:53Z)
 Explicit acceptance checkpoint verification for `T003`:
-- `LlmBridge`: Verified in `crates/skilldeck-sync/src/llm_review.rs` (Â§4.2-4.3 sanitization, strict verdict parsing, API/CLI paths).
+- `LlmBridge`: Verified in `crates/skilldeck-sync/src/llm_review.rs` (§4.2-4.3 sanitization, strict verdict parsing, API/CLI paths).
 - `SecurityAndLlmRoutes`: Verified in `crates/skilldeck-server/src/routes.rs` & `lib.rs` (routes + 24h TTL purge timer).
 - `FullSecurityQuarantineUI`: Verified in `web/src/views/SecurityView.tsx` & `QuarantineView.tsx`.
-- `VerifyM3`: Verified â€” `cargo test --workspace` (45/45 tests including Â§4.3 sanitization specs, OpenAI/Anthropic envelopes, and negative Pluto witness tests), `npm --prefix web run typecheck`, and `npm --prefix web run build` all pass cleanly.
+- `VerifyM3`: Verified — `cargo test --workspace` (45/45 tests including §4.3 sanitization specs, OpenAI/Anthropic envelopes, and negative Pluto witness tests), `npm --prefix web run typecheck`, and `npm --prefix web run build` all pass cleanly.

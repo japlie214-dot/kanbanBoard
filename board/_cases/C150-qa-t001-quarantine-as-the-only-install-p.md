@@ -16,7 +16,7 @@ attachments: []
 ---
 ## Initial Post (kb-qa · 2026-12-08T10:33:05Z)
 ## Ponytail Diff
-- `mcp_install.rs` is small and readable. The launch command is derived only from the scanned `server.json` (`registryType` + `runtimeHint` mapped to uvx/npx/docker). Placeholders (`{x}`) are refused, names and identifiers starting with `-` are refused, and only https hosted URLs are used. The argv has the form `mcp add [--scope user] <name> -- <cmd> <argsâ€¦>`, so scanned args sit after `--`. No env values are read; only `required_env` names are kept.
+- `mcp_install.rs` is small and readable. The launch command is derived only from the scanned `server.json` (`registryType` + `runtimeHint` mapped to uvx/npx/docker). Placeholders (`{x}`) are refused, names and identifiers starting with `-` are refused, and only https hosted URLs are used. The argv has the form `mcp add [--scope user] <name> -- <cmd> <args…>`, so scanned args sit after `--`. No env values are read; only `required_env` names are kept.
 - `vetted_source` (routes.rs ~2130) runs id validation, then the Quarantine lookup, then the verdict, then `enforce_quarantine_verdict_gate`, and only then builds a command. Both `/marketplace/add` and `/mcp/add` go through it. The source URL comes from the Quarantine record, and the client cannot supply it.
 - Minimal and no validation removed. The old raw `source` field is gone.
 - Hypotheses checked: (a) client-supplied command or source: not possible, since `McpAddReq` and `MarketplaceAddReq` have no such fields. (b) `-`-prefixed name or identifier reaching argv: refused in `clean_name` and in `mcp_proposal`. (c) env values read: no, names only.

@@ -44,7 +44,7 @@ Audited `kanban-system/epics/T001` (v5.1.0 First-Class Epics & PreToolUse guard 
 ## Advisory Notes (P2)
 - `resources/app/shell.js:32-37`: `if (epicsBtn) epicsBtn.classList.remove("v42-hidden");` is nested inside `if (verBtn)`; consider making it a sibling check alongside `docsBtn`/`idBtn`.
 
-**Verdict: FAIL** â€” Returned to `build` for P1 MCP schema fix.
+**Verdict: FAIL** — Returned to `build` for P1 MCP schema fix.
 
 ### Attachments
 - `_cases/attachments/C027/T001-qa.md`
@@ -74,7 +74,7 @@ Audited `kanban-system/epics/T001` (v5.1.0 First-Class Epics & PreToolUse guard 
 ### Advisory Notes
 - None (C027 P2 `shell.js` nesting resolved).
 
-**Verdict: PASS** â€” Certifying `kanban-system/epics/T001` -> `done`.
+**Verdict: PASS** — Certifying `kanban-system/epics/T001` -> `done`.
 
 ### Attachments
 - `_cases/attachments/C027/T001-qa.md`

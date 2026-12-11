@@ -22,9 +22,9 @@ Audited the `kanban-system/v530-upgrade/T001` tracked diff and new v5.3.0 files 
 - **Strict CSP (`doc_shared/` & `resources/`)**: Zero inline `<script>` tags, zero inline `style=` attributes, zero `alert(`, zero `Math.random(`.
 
 ## Testing Ladder
-- **Unit**: `test_01_cinema_engine_v2_and_v1_compat_plus_csp` & `test_02_targeted_feedback_filtering_source_tickets_merge_and_prompts` â€” PASS
-- **Integration**: `test_03_wire_v530_idempotency_and_live_http_routes` (live `KanbanServer` `/health` 5.3.0, `/doc-shared/*`, `/doc_shared/*`, `/api/doc/show.js` `Cache-Control: no-store`, `POST /api/doc/feedback` `target="show"`) â€” PASS
-- **Component**: `doc_shared/shell.js`, `doc_shared/v530_doc_enhancer.js`, `doc_shared/v530_doc.css`, `doc_shared/starter-template.html` bottom action bar, CSS tooltips, `#v53-fb-target` default, `&bust=` reload â€” PASS
+- **Unit**: `test_01_cinema_engine_v2_and_v1_compat_plus_csp` & `test_02_targeted_feedback_filtering_source_tickets_merge_and_prompts` — PASS
+- **Integration**: `test_03_wire_v530_idempotency_and_live_http_routes` (live `KanbanServer` `/health` 5.3.0, `/doc-shared/*`, `/doc_shared/*`, `/api/doc/show.js` `Cache-Control: no-store`, `POST /api/doc/feedback` `target="show"`) — PASS
+- **Component**: `doc_shared/shell.js`, `doc_shared/v530_doc_enhancer.js`, `doc_shared/v530_doc.css`, `doc_shared/starter-template.html` bottom action bar, CSS tooltips, `#v53-fb-target` default, `&bust=` reload — PASS
 - **E2E / `## Prove`**:
   - `$env:KANBAN_TEST_AUTO_CONFIRM="1"; python -m unittest discover -s tests -p "test_*.py" -v` -> `Ran 112 tests in 54.695s`, `OK`
   - `python C:\Projects\kanbanBoard\scripts\wire_v530.py --check` -> exit `0` (all 9 targets up to date)

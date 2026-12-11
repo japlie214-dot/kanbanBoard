@@ -1,8 +1,8 @@
-# CRAFT â€” coom (coommunity)
+# CRAFT — coom (coommunity)
 
 ## Materials It Reaches For
 - **Core daemon & CLI:** Rust (`axum 0.7`, `tokio`, `rusqlite 0.32` with `bundled` SQLite WAL + `foreign_keys = ON` + `busy_timeout = 5000`, `reqwest` with `rustls`). Chosen so `coom.exe` / `coommunity.exe` ships as a zero-dependency native binary on Windows, macOS, and Linux.
-- **Admin Web Console:** One static single-file `web/index.html` embedded via `include_str!("../web/index.html")` (`src/web_ui.rs`)â€”no Vite, no Node toolchain, no runtime CDN requirement.
+- **Admin Web Console:** One static single-file `web/index.html` embedded via `include_str!("../web/index.html")` (`src/web_ui.rs`)—no Vite, no Node toolchain, no runtime CDN requirement.
 - **Packaging:** Cross-platform `dist/coom.plugin` POSIX zip built by `package.py`, bundling `.claude-plugin/plugin.json`, `plugin.json`, `hooks/hooks.json`, root `hooks.json`, skills, commands, and wiki.
 
 ## Gravitational Pulls

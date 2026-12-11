@@ -22,9 +22,9 @@ Reviewed raw `git diff` across `viewer.py`, `scripts/wire_v500.py`, `resources/v
 - `resources/v500_identity.css:66-71` and `doc_shared/base.css:73-85` style `.v5-logo-img` and `.kb-doc-brand`/`.kb-doc-logo` cleanly with strict CSP compliance.
 
 ## Testing Ladder
-- `unit`: PASS â€” `python -m unittest tests.test_v402_defaults_and_ui -v` (3/3 passed in 0.647s)
-- `integration`: PASS â€” `python -m unittest tests.test_v500_identity_and_hooks -v` (6/6 passed in 3.995s)
-- `component`: PASS â€” `python C:\Projects\kanbanBoard\scripts\wire_v500.py --check` (6/6 `[ok]`), `python C:\Projects\kanbanBoard\scripts\pre_commit_verify_done.py` (`verify-done: OK`)
+- `unit`: PASS — `python -m unittest tests.test_v402_defaults_and_ui -v` (3/3 passed in 0.647s)
+- `integration`: PASS — `python -m unittest tests.test_v500_identity_and_hooks -v` (6/6 passed in 3.995s)
+- `component`: PASS — `python C:\Projects\kanbanBoard\scripts\wire_v500.py --check` (6/6 `[ok]`), `python C:\Projects\kanbanBoard\scripts\pre_commit_verify_done.py` (`verify-done: OK`)
 - `e2e`: n/a (verified via ephemeral `KanbanServer` HTTP route/header/CSP checks; headless browser DOM rendering not invoked)
 
 ## Positive + Pluto Witness

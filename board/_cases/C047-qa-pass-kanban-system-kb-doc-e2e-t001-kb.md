@@ -24,8 +24,8 @@ attachments:
 - Frontend (`resources/board.html`, `resources/app/logs_view.js`, `resources/app/shell.js`, `resources/app/config_view.js`, `resources/v402_app.css`, `doc_shared/shell.js`, `doc_shared/base.css`): 0 inline `style=`, 0 inline `<script>`, 0 `alert(`.
 
 ## Testing Ladder
-- `unit`: PASS (`test_v4_version_doc_and_runner.py` â€” stream-json, `print_timeout`, stderr tail, `api_lint` ignoring `identity/`)
-- `integration`: PASS (`test_v401_queue_export_and_diagram.py`, `test_v402_defaults_and_ui.py` â€” `KanbanServer` HTTP routes & CSP)
+- `unit`: PASS (`test_v4_version_doc_and_runner.py` — stream-json, `print_timeout`, stderr tail, `api_lint` ignoring `identity/`)
+- `integration`: PASS (`test_v401_queue_export_and_diagram.py`, `test_v402_defaults_and_ui.py` — `KanbanServer` HTTP routes & CSP)
 - `component`: PASS (static CSP scan of all 7 UI assets)
 - `e2e`: n/a: live external CLI execution audited in ticket Execution Log; QA verified HTTP server + queue + store integration without touching port 7890
 - Full unittest suite: **104/104 passed in 14.588s**; `wire_v510.py --check` (9/9 ok); `pre_commit_verify_done.py` (`verify-done: OK`); `kb.api_lint` (`0` errors, `0` warnings).

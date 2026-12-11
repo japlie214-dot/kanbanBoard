@@ -19,12 +19,12 @@ attachments: []
 Inspected `git diff` across all 7 scoped files (`Cargo.toml`, `web/package.json`, `web/src/api/grouping.ts`, `web/src/components/AppShell.tsx`, `web/src/components/SkillActionMenu.tsx`, `web/src/styles/tokens.css`, `web/src/views/MatrixView.tsx`) and searched `web/src` for residual `use_case`, `useCase`, `classifyUseCase`, `GroupColorKey`, `GROUP_COLORS`, `hashPaletteColor`, `colorForGroup`, `grp-pill`, `grp-band`, `grp-swatch`, and `0.4.0` tokens (0 matches).
 - `web/src/api/grouping.ts`: removed `classifyUseCase`, `USE_CASE_COLORS`, `GroupColorKey`, `GROUP_COLORS`, `hashPaletteColor`, and `colorForGroup`; `GroupByMode` restricted to `custom | creator | origin | runtime | risk | none`; `resolveHexColor`, `pickMostContrastingColor` (Redmean perceptual distance), `normalizeWorkbenchRows`, and `groupUnifiedRows` verified.
 - `web/src/styles/tokens.css`: `.grp-dynamic-badge` implements `contrast-color(var(--group-color, #64748b))` inside `@supports (color: contrast-color(red))` with `color(from var(--group-color, #64748b) xyz-d65 ...)` fallback (matching Modern Web Guidance); `.grp-colored-band`, `.grp-colored-row`, and `.rgb-wheel-dot` verified.
-- `web/src/components/SkillActionMenu.tsx`: strictly 2 interactive color dots â€” Dot 1 (`button` applying `pickMostContrastingColor` vs existing groups) and Dot 2 (`label.rgb-wheel-dot` wrapping `<input type="color">`).
+- `web/src/components/SkillActionMenu.tsx`: strictly 2 interactive color dots — Dot 1 (`button` applying `pickMostContrastingColor` vs existing groups) and Dot 2 (`label.rgb-wheel-dot` wrapping `<input type="color">`).
 - `web/src/views/MatrixView.tsx`: defaults `groupBy` to `'custom'` (`My groups`), removes `Use case` mode/column/filter, applies `--group-color` across full rows (`grp-colored-row`) and group bands (`grp-colored-band` + `grp-dynamic-badge`).
 - `Cargo.toml`, `web/package.json`, `web/src/components/AppShell.tsx`: version bumped to `0.5.0`.
 
 ## Testing Ladder
-- **Unit (Node v26.5.0 discriminator checks on `web/src/api/grouping.ts`)**: PASS â€” verified removal of `classifyUseCase`/legacy exports, `resolveHexColor`, `pickMostContrastingColor`, `normalizeWorkbenchRows`, and all 6 `groupUnifiedRows` modes.
+- **Unit (Node v26.5.0 discriminator checks on `web/src/api/grouping.ts`)**: PASS — verified removal of `classifyUseCase`/legacy exports, `resolveHexColor`, `pickMostContrastingColor`, `normalizeWorkbenchRows`, and all 6 `groupUnifiedRows` modes.
 - **Component / Typecheck (`npm --prefix web run typecheck`)**: PASS (`tsc --noEmit`, exit 0).
 - **Build (`npm --prefix web run build`)**: PASS (`tsc -b && vite build`, 1671 modules, built in 5.87s, exit 0; 0 CSS warnings on `.grp-*` or `.rgb-wheel-dot`).
 - **Integration / Cargo (`cargo test --workspace`, `cargo build --release -p skilldeck-cli`)**: `n/a (deferred per caller instruction while sibling T001 runs cargo tests; T002 only bumped Cargo.toml version to 0.5.0)`.

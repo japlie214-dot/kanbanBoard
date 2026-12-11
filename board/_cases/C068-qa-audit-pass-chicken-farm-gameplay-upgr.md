@@ -22,14 +22,14 @@ attachments: []
 - `build.mjs` & `farm.html`: Rebuilt standalone bundle (`62,526` chars) with exact `game.js` script parity.
 
 ## Testing Ladder
-- **Unit (`node --check`)**: `node --check game.js` and `node --check build.mjs` â€” PASS (exit 0).
-- **Integration (`## Prove`)**: `node build.mjs` (`farm.html 62526 chars`) and `node verify.mjs` (22 DOM IDs + 5-day deterministic weather/feeder replay) â€” PASS (exit 0).
-- **Component / Witness (`qa_audit.mjs`)**: Independent VM harness with mocked DOM/canvas and poisoned `Math.random()` â€” PASS (all 6 constraint checks).
-- **E2E (Headless Edge `--dump-dom`)**: `farm.html` rendered `#weather`, `#golden`, `#buy-feeder`, live `#status` (`Day 1 begins (Sunny). Eggs sell for 1.54 today.`), and `#log` in Edge â€” PASS.
+- **Unit (`node --check`)**: `node --check game.js` and `node --check build.mjs` — PASS (exit 0).
+- **Integration (`## Prove`)**: `node build.mjs` (`farm.html 62526 chars`) and `node verify.mjs` (22 DOM IDs + 5-day deterministic weather/feeder replay) — PASS (exit 0).
+- **Component / Witness (`qa_audit.mjs`)**: Independent VM harness with mocked DOM/canvas and poisoned `Math.random()` — PASS (all 6 constraint checks).
+- **E2E (Headless Edge `--dump-dom`)**: `farm.html` rendered `#weather`, `#golden`, `#buy-feeder`, live `#status` (`Day 1 begins (Sunny). Eggs sell for 1.54 today.`), and `#log` in Edge — PASS.
 
 ## Positive + Pluto Witness Constraints
 - **Legacy Save Migration**: Save missing `weather`, `feeder`, `goldenBasket`, `breed`, and egg `golden` migrated cleanly to `Sunny`, `false`, `0`; `collect()` + `sell()` credited `75 + 4 * 2.0 = 83`. Invalid weather (`"Tornado"`) and corrupt JSON also fell back cleanly.
-- **Zero `Math.random()` in Simulation**: Poisoned `Math.random()` across 4 seeds x 25 days (buying feed/feeder, `nextDay`, `collect`, `sell`) â€” zero calls (`Math.random()` is confined to visual `wander()`).
+- **Zero `Math.random()` in Simulation**: Poisoned `Math.random()` across 4 seeds x 25 days (buying feed/feeder, `nextDay`, `collect`, `sell`) — zero calls (`Math.random()` is confined to visual `wander()`).
 - **Invalid Seed Rejection**: `REMOTE_ACTIONS.newGame({ seed })` rejected numeric (`1`, `25`, `50`), `null`, object/array, and 41-char seeds with `"seed" must be text of at most 40 characters`.
 - **Sell & Golden 3x Guards**: Verified `sell()` no-op when `basket === 0`, upper clamp via `Math.min(n, G.goldenBasket || 0)`, exact `std * price + gold * price * 3` gain, and no zero-division or negative-gold paths on valid state.
 - **Gameplay Mechanics**: Verified all 4 weather states across 60 days, `Breezy` price surge (`>= 1.73`), `Rainy` `worm-foraged` log, `Cold Snap`, `buyFeeder()` 45-coin cost + repeat-purchase lock, and `Golden 3x` sales.

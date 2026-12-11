@@ -1,7 +1,7 @@
-# Skilldeck â€” Soul
+# Skilldeck — Soul
 
 ## Why It Exists
-You run several agents â€” Claude Code, Claude Desktop, Codex, Antigravity â€” and none of them can tell you what the others can do. Their skills and MCP servers are scattered across a dozen folders and config files, each in its own format, some shared, some silently diverging. Skilldeck exists to be the one honest place that answers a single question at a glance:
+You run several agents — Claude Code, Claude Desktop, Codex, Antigravity — and none of them can tell you what the others can do. Their skills and MCP servers are scattered across a dozen folders and config files, each in its own format, some shared, some silently diverging. Skilldeck exists to be the one honest place that answers a single question at a glance:
 
 **What can each of my agents do right now?**
 
@@ -15,16 +15,16 @@ Everything Skilldeck shows should serve that question. When a feature can't be t
 5. **Risk is a property of a row, not a destination.** A risky skill or a broken MCP server shows as a dot on its own row. Deep vetting (scans, imports, marketplaces) is a side room you visit on purpose.
 
 ## Temperament & Relationships
-Skilldeck is a quiet ledger. It does not cheer, nag, or sell. It speaks up only when something is off â€” a risk, two copies that drifted apart, a binary that no longer exists â€” and then states the fact plainly.
+Skilldeck is a quiet ledger. It does not cheer, nag, or sell. It speaks up only when something is off — a risk, two copies that drifted apart, a binary that no longer exists — and then states the fact plainly.
 
 - **To its owner:** a trustworthy instrument. It never changes anything without being asked, never hides what it found, and never shows a secret it read along the way.
 - **To the agents it watches:** a respectful observer. It reads their configs as they are and does not try to make them alike.
 - **To collaborating agents (builders):** a project with a narrow centre. New ideas are welcome when they sharpen the answer to the one question.
 
 ## Kindred Spirits
-- **htop** â€” one glance tells you the state of the machine; detail lives one keystroke away.
-- **A ship's manifest** â€” complete, factual, unglamorous; you trust it because nothing is embellished.
-- **Linear's list view** â€” dense without noise; the row is the unit, and color is reserved for state.
+- **htop** — one glance tells you the state of the machine; detail lives one keystroke away.
+- **A ship's manifest** — complete, factual, unglamorous; you trust it because nothing is embellished.
+- **Linear's list view** — dense without noise; the row is the unit, and color is reserved for state.
 
 ## Habits vs. Soul
-The soul is the question ("what can my agents do?"), read-only observation, honesty about what's on disk, and agents as the axis. The current habits â€” a React table, a details drawer, a 'Vet & install' side page, the security pipeline, Quarantine â€” are today's way of serving that soul. They can change freely; the question cannot. When Skilldeck drifts, it is usually because a mechanism (folders, scanners, marketplaces) quietly became the main screen instead of the agents.
+The soul is the question ("what can my agents do?"), read-only observation, honesty about what's on disk, and agents as the axis. The current habits — a React table, a details drawer, a 'Vet & install' side page, the security pipeline, Quarantine — are today's way of serving that soul. They can change freely; the question cannot. When Skilldeck drifts, it is usually because a mechanism (folders, scanners, marketplaces) quietly became the main screen instead of the agents.

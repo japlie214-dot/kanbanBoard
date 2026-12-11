@@ -17,7 +17,7 @@ attachments: []
 ## Initial Post (kb-qa · 2026-12-03T05:25:48Z)
 ### Ponytail Diff
 - `doc_shared/cinema-engine.js`: Added `drawGear`, `drawScaleBeam`, `drawTank`, `drawChannel` mechanical helpers, continuous `liveTime` (`liveT`) clock, audio-video beat-hold gating (`speechBusy`, `speechGen`, `manifestLoaded`, `dt` clamped `[0, 0.05]`), `stopSpeech()` on seek/restart/key-reset, and `isSpeechBusy()`/`isNarrating()`.
-- `doc_prompts/SHOW-GUIDE.md` & `kb_doc_runner.py`: Updated SHOW authoring guide and `build_show_prompt` to Physical Cutaway Formula (mute-first storytelling, ban wireframe telemetry panels, `>= 26px` vertical clearance, 8â€“12 word narration).
+- `doc_prompts/SHOW-GUIDE.md` & `kb_doc_runner.py`: Updated SHOW authoring guide and `build_show_prompt` to Physical Cutaway Formula (mute-first storytelling, ban wireframe telemetry panels, `>= 26px` vertical clearance, 8–12 word narration).
 - `kb_doc_show_verify.py`: Exposed `liveT`, `drawGear`, `drawScaleBeam`, `drawTank`, and `drawChannel` in Node Canvas Proxy harness.
 - `tests/test_v542_show_engine_and_verifier.py`: Added `test_04_mechanical_cutaway_helpers_and_audio_beat_sync` covering mechanical helpers, audio hold/release, and `now < lastNow` negative-`dt` Pluto trap.
 

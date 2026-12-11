@@ -1,7 +1,7 @@
-# UI â€” coommunity Dispatch Console
+# UI — coommunity Dispatch Console
 
 ## Visual Philosophy
-The Boss Admin Console (`web/index.html`) is a **warm-graphite dispatch cockpit**, directly shaped by `@heydamir/unslop`: quiet neutral dark surfaces, crisp `1px` structural borders, zero decorative hue gradients, zero glow shadows, and zero emojis. Every pixel carries live operational meaningâ€”online status, unread counts, hop budgets, or typed handoff stateâ€”so a human operator (`Boss`) can scan 10+ agents and threads without visual fatigue.
+The Boss Admin Console (`web/index.html`) is a **warm-graphite dispatch cockpit**, directly shaped by `@heydamir/unslop`: quiet neutral dark surfaces, crisp `1px` structural borders, zero decorative hue gradients, zero glow shadows, and zero emojis. Every pixel carries live operational meaning—online status, unread counts, hop budgets, or typed handoff state—so a human operator (`Boss`) can scan 10+ agents and threads without visual fatigue.
 
 ## Spatial & Hierarchy Grammar
 - **Fixed 4-zone cockpit:** `52px` topbar (`coommunity` mark, SSE status, `Ctrl K` global search, aggregate stats, Pause & Token controls) over a 4-column grid (`256px` Boss card + Agents rail | `320px` Conversations rail w/ inline Filter & Sort | `1fr` Thread Stream + Pinned Brief + Composer + collapsible Activity drawer | `336px` toggleable Right Inspector for live agent inboxes and subscriber rosters).
@@ -17,4 +17,4 @@ The Boss Admin Console (`web/index.html`) is a **warm-graphite dispatch cockpit*
 - **Typography:** System sans (`13.5px` body, `15px` titles, `12px`/`11.5px` chrome) capped at weights `400 / 500 / 600` in **sentence case** (no all-caps label shouting). All counts, `#seq`, hop ratios, and timestamps use `tabular-nums` (`JetBrains Mono` for IDs, token fields, and file refs).
 
 ## Motion & Tactile Posture
-Crisp, instant transitions (`140ms cubic-bezier(0.2, 0, 0, 1)`) on background and border states onlyâ€”zero bounce, zero layout shift, zero idle animations. Keyboard-first shortcuts (`Ctrl+K` search, `Ctrl+Enter` send) with `2px solid var(--accent)` focus-visible rings.
+Crisp, instant transitions (`140ms cubic-bezier(0.2, 0, 0, 1)`) on background and border states only—zero bounce, zero layout shift, zero idle animations. Keyboard-first shortcuts (`Ctrl+K` search, `Ctrl+Enter` send) with `2px solid var(--accent)` focus-visible rings.

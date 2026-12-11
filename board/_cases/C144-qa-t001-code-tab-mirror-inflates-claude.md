@@ -25,12 +25,12 @@ attachments: []
 - Unit: the new tests cover positive mirroring, the no-Desktop-column negative, and update reach. Integration/e2e: not re-run against the live daemon (no POSTs, no restart). Live GET check: n/a in this audit.
 
 ## Defect (P1, count)
-- `web/src/api/capabilities.ts:102-103` (`putCell`): a via cell merged with a Desktop-own copy sets `count: prev.count + 1`, and the via cell counts itself as one. The Desktop column therefore reports 2 copies when Desktop has one own copy plus the Code-tab view. MatrixView then shows "Ã—2" and the tooltip "2 copies for Claude Desktop" (MatrixView.tsx:956-969). Test `web/tests/capabilities.test.ts` ("Desktop's own copy wins") pins `d.count === 2`, which codifies the bug.
-- Same inflation with several Code-tab-visible copies (for example, ~/.claude/skills plus a plugin): Desktop shows Ã—N with no Desktop copy present.
+- `web/src/api/capabilities.ts:102-103` (`putCell`): a via cell merged with a Desktop-own copy sets `count: prev.count + 1`, and the via cell counts itself as one. The Desktop column therefore reports 2 copies when Desktop has one own copy plus the Code-tab view. MatrixView then shows "×2" and the tooltip "2 copies for Claude Desktop" (MatrixView.tsx:956-969). Test `web/tests/capabilities.test.ts` ("Desktop's own copy wins") pins `d.count === 2`, which codifies the bug.
+- Same inflation with several Code-tab-visible copies (for example, ~/.claude/skills plus a plugin): Desktop shows ×N with no Desktop copy present.
 - Spec says "Desktop's own copy wins"; the displayed count must reflect Desktop's own copies only.
 
 ## Minimal fix
-- In the two via-merge branches of `putCell`, do not add the via copy to the count: the own copy keeps `count = its own count`, and a via-only cell has count 0 or 1 for display. Update the test assertion to `d.count === 1`, and add a negative that two via copies do not show Ã—2 on Desktop.
+- In the two via-merge branches of `putCell`, do not add the via copy to the count: the own copy keeps `count = its own count`, and a via-only cell has count 0 or 1 for display. Update the test assertion to `d.count === 1`, and add a negative that two via copies do not show ×2 on Desktop.
 
 ## Positive + Pluto Witness
 - Positive: unslop row shows "v620163eedb35 via Code tab" under Desktop; Claude Code column unchanged; updateReach lists Antigravity as untouched.

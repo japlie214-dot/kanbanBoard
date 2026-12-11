@@ -12,7 +12,7 @@ repo: .
 ## Contracts
 - Written per the `writing-for-agents` skill: front-loaded description, one trigger per branch; steps end on checkable completion criteria; reference disclosed behind pointers; leading words *storyline, action title, look, brief, tells*; positive targets during generation.
 - Everything lives under `skills/deckspec/` (portable to claude.ai chat).
-- No validators or deterministic gates. Weak output â†’ improve a template.
+- No validators or deterministic gates. Weak output → improve a template.
 - `tells.md` is read only at self-review.
 - Builder-agnostic; builder specifics only in `references/builders.md`.
-- Size bridge: 1px = 0.5pt at 1920px; body â‰¥ 28px / 14pt.
+- Size bridge: 1px = 0.5pt at 1920px; body ≥ 28px / 14pt.

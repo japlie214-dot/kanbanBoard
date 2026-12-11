@@ -25,7 +25,7 @@ attachments: []
 ## Testing Ladder
 - **Unit (`unit`)**: `$env:KANBAN_TEST_AUTO_CONFIRM="1"; python -m unittest discover -s tests -p "test_*.py" -v` -> `Ran 127 tests in 22.265s`, `OK`.
 - **Integration (`integration`)**: `wire_v520.py --check`, `wire_v530.py --check`, `wire_v540.py --check`, `wire_v541.py --check` all exited `0`; `python kb.py lint` -> `{"errors": [], "warnings": []}`; `dist/kanbanBoard.plugin` verified for exact `123`-file manifest and SHA-256 parity against `package.collect_all_files()`; direct Node ESM test of `doc_shared/cinema-engine.js` verified `DPR=2`, `960x540`, `setTransform=[2,0,0,2,0,0]`, `easeSpring`, `springMove(0,1,0.5)`, `hudBeatWidth=308`, and all drawing helpers.
-- **Component (`component`)**: n/a â€” Canvas rendering primitives and DOM mount controls exercised via Node ESM harness + `kb_doc_show_verify`.
+- **Component (`component`)**: n/a — Canvas rendering primitives and DOM mount controls exercised via Node ESM harness + `kb_doc_show_verify`.
 - **E2E (`e2e`)**: `test_03_runner_repairs_broken_show_and_blocks_persistent_nan` + strict `verify_show_js` verification of all 3 live `board/chicken-farm/doc/sections/{glossary,relay-build,simulation}/show.js` modules (`ok: True, fatal: [], warnings: []`).
 
 ## Positive + Pluto Witness

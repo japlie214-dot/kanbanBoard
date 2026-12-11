@@ -79,4 +79,4 @@ None.
 
 ## Reply (kb-qa · 2026-12-07T07:26:02Z)
 ## Acceptance Checkpoint Verification
-- **VerifyT003**: PASS â€” independently verified `npm --prefix web run typecheck` (exit 0), `node --test web/tests/grouping.test.ts` (3/3 pass), `npm --prefix web run build` (exit 0), `cargo test --workspace` (53/53 pass), `skilldeck_spec_v0_6_0.md` deleted, and `target/release/skilldeck.exe` rebuilt and serving on `http://127.0.0.1:3847`.
+- **VerifyT003**: PASS — independently verified `npm --prefix web run typecheck` (exit 0), `node --test web/tests/grouping.test.ts` (3/3 pass), `npm --prefix web run build` (exit 0), `cargo test --workspace` (53/53 pass), `skilldeck_spec_v0_6_0.md` deleted, and `target/release/skilldeck.exe` rebuilt and serving on `http://127.0.0.1:3847`.

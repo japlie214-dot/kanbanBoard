@@ -17,14 +17,14 @@ attachments: []
 ## Initial Post (kb-qa · 2026-12-02T01:26:44Z)
 ## Ponytail Diff
 Audited `git diff` across all tracked v5.2.0 files (`kb_logs.py`, `kb_stack_diagram.py`, `kb_cases.py`, `kb_doc_export.py`, `kb_doc_queue.py`, `kb_identity_hook.py`, `mcp_server.py`, `viewer.py`, `package.py`, `plugin.json`, `.claude-plugin/plugin.json`, `resources/board.html`, `resources/v520_logs.css`, `resources/app/logs_view.js`, `resources/app/shell.js`, `scripts/wire_v520.py`, and the v4.01/v4.02/v5.00/v5.20 test suites).
-- `resources/app/logs_view.js` & `resources/app/state.js`: Preserves `App.renderLogsView`, `App.stopLogsPoll`, `â†» Run TELL`, `Retry`, and `X-Kanban-CSRF` alongside the live SSE `/api/logs/stream` monitor.
+- `resources/app/logs_view.js` & `resources/app/state.js`: Preserves `App.renderLogsView`, `App.stopLogsPoll`, `↻ Run TELL`, `Retry`, and `X-Kanban-CSRF` alongside the live SSE `/api/logs/stream` monitor.
 - `mcp_server.py`: Wires `"logs"` in `kanban_board` enum + `handle_tool_call` dispatch and strips `qa_passkey`/`qa_nonce` before `kb_logs.emit_event`.
 - `kb_stack_diagram.py`: Preserves `.sd-frame`, `data-sd-theme="light"`, `render_stack_diagram_fragment`, and `ValueError` validation while adding 20+ icons, 2-line `<tspan>` subtitles, dynamic column/gutter sizing, orthogonal lanes, and opaque `.kb-edge-pill` labels rendered after paths.
 - Strict CSP: `0` `style=` or inline `<script>` violations in `resources/app/` and `doc_shared/`.
 - **P0 Defect (`viewer.py:338-356`)**: `KanbanHandler._json()` calls `self._send(code, body, ...)` **before** calling `kb_logs.emit_event(...)` on `POST` requests. The HTTP response is flushed to the client before the wide-event JSONL record is written to `board/_logs/YYYY-MM-DD.jsonl`, causing an immediate `GET /api/logs` after a `POST` to race and return 0 events.
 
 ## Testing Ladder
-- **Unit + Integration (`## Prove`)**: `$env:KANBAN_TEST_AUTO_CONFIRM="1"; python -m unittest discover -s tests -p "test_*.py" -v` -> **FAILED** (`Ran 109 tests in 17.206s â€” FAILED (failures=1)`): `tests/test_v520_logs_diagram_export_and_cases.py::TestV520Suite::test_05_real_http_logs_api_sse_and_mcp_logs_view` line 265 (`AssertionError: 0 not greater than or equal to 1`).
+- **Unit + Integration (`## Prove`)**: `$env:KANBAN_TEST_AUTO_CONFIRM="1"; python -m unittest discover -s tests -p "test_*.py" -v` -> **FAILED** (`Ran 109 tests in 17.206s — FAILED (failures=1)`): `tests/test_v520_logs_diagram_export_and_cases.py::TestV520Suite::test_05_real_http_logs_api_sse_and_mcp_logs_view` line 265 (`AssertionError: 0 not greater than or equal to 1`).
 - **Targeted v5.2.0 suite**: `python -m unittest tests/test_v520_logs_diagram_export_and_cases.py -v` -> `test_01..test_04` ok, `test_05` **FAILED** at line 265.
 - **`scripts/wire_v520.py --check`**: **PASS** (exit 0, all 9 targets up to date).
 - **`package.py`**: **PASS** (`Collected 111 files to bundle. --> Built: kanbanBoard.plugin (349,202 bytes)`).
@@ -45,7 +45,7 @@ Move the `if not head and getattr(self, "command", "") == "POST": ... kb_logs.em
 ## Advisory Notes (P2)
 1. `kb_stack_diagram.py:317-318` vs `:393`: unnamed nodes fallback `n{g_idx}_{len(heights)}` (1-based) vs `n{g_idx}_{n_idx}` (0-based) mismatch.
 2. `viewer.py:819-820, 859`: `int(...)` on `limit`/`after_seq` query params lacks `ValueError` -> 400 handling.
-3. `board/kanban-system/v520-upgrade/epic.md:20`: double-encoded `Ã¢â€ Â» Run TELL` instead of `â†» Run TELL`.
+3. `board/kanban-system/v520-upgrade/epic.md:20`: double-encoded `↻ Run TELL` instead of `↻ Run TELL`.
 
 Evidence: `evidence/kanban-system/v520-upgrade/T001-qa.md`
 
@@ -60,7 +60,7 @@ Verified all fixes made after `C056` with zero unrelated drift:
 - **P2 Fixed (`board/kanban-system/v520-upgrade/epic.md:20`)**: Cleaned `Run TELL` text encoding.
 
 ## Testing Ladder
-- **Unit + Integration (`## Prove`)**: `$env:KANBAN_TEST_AUTO_CONFIRM="1"; python -m unittest discover -s tests -p "test_*.py" -v` -> **PASS** (`Ran 109 tests in 25.753s â€” OK`, including `test_05_real_http_logs_api_sse_and_mcp_logs_view`).
+- **Unit + Integration (`## Prove`)**: `$env:KANBAN_TEST_AUTO_CONFIRM="1"; python -m unittest discover -s tests -p "test_*.py" -v` -> **PASS** (`Ran 109 tests in 25.753s — OK`, including `test_05_real_http_logs_api_sse_and_mcp_logs_view`).
 - **`scripts/wire_v520.py --check` (`## Prove`)**: **PASS** (exit 0; all 9 targets up to date).
 - **`package.py` (`## Prove`)**: **PASS** (`Collected 111 files to bundle. --> Built: kanbanBoard.plugin (349,267 bytes)`).
 - **`kb.api_lint(kb.board_root())` (`## Prove`)**: **PASS** (`{'errors': [], 'warnings': []}`).

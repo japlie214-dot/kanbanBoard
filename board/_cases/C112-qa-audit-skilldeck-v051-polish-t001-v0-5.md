@@ -21,9 +21,9 @@ Reviewed `git diff` across `Cargo.toml`, `Cargo.lock`, `web/package.json`, `web/
 - Version bumped from `0.5.0` to `0.5.1` in `Cargo.toml`, `Cargo.lock`, `web/package.json`, and `web/src/components/AppShell.tsx`.
 
 ## Testing Ladder
-- **Unit / Integration / E2E (`cargo test --workspace`)**: PASS â€” 35/35 passed (`cli_e2e`: 3, `skilldeck-core`: 10, `skilldeck-lint`: 5, `skilldeck-server`: 5, `skilldeck-sync`: 12).
-- **Frontend (`npm --prefix web run typecheck` + `npm --prefix web run build`)**: PASS â€” `tsc --noEmit` and `vite build` (1671 modules) succeeded.
-- **Live Daemon (`http://127.0.0.1:3847`)**: PASS â€” `/api/v1/health` reports `version: "0.5.1"`, `db_status: "ok"`; `/assets/index-CvVQrRzJ.css` serves the updated `.grp-colored-band` / `.grp-colored-row` rules.
+- **Unit / Integration / E2E (`cargo test --workspace`)**: PASS — 35/35 passed (`cli_e2e`: 3, `skilldeck-core`: 10, `skilldeck-lint`: 5, `skilldeck-server`: 5, `skilldeck-sync`: 12).
+- **Frontend (`npm --prefix web run typecheck` + `npm --prefix web run build`)**: PASS — `tsc --noEmit` and `vite build` (1671 modules) succeeded.
+- **Live Daemon (`http://127.0.0.1:3847`)**: PASS — `/api/v1/health` reports `version: "0.5.1"`, `db_status: "ok"`; `/assets/index-CvVQrRzJ.css` serves the updated `.grp-colored-band` / `.grp-colored-row` rules.
 - **Release Binary Rebuild**: `n/a: live skilldeck.exe daemon locks target/release/skilldeck.exe on Windows; running binary already serves v0.5.1 and index-CvVQrRzJ.css`.
 
 ## Positive + Pluto Witness

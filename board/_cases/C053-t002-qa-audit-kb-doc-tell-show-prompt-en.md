@@ -19,7 +19,7 @@ attachments: []
 - `kb_doc_runner.py`: Added `_read_ticket_excerpt` (900-char frontmatter-stripped excerpt), `_read_epic_summaries` (500-char `epic.md` summary), enriched `build_tell_prompt` with `epic_docs` and ticket `details`, added single-turn strict JSON / zero-tool rule to `build_tell_prompt` and `build_show_prompt`, added `engine.createCinemaStage(...)` helpers to `build_show_prompt`, and appended `raw_text[:200]` on parse exceptions in `_run_with_fallback_detailed`.
 - `kb_doc_store.py`: Recorded `source_tickets` in `manifest.json` section entries in `upsert_section`.
 - `doc_shared/shell.js` & `doc_shared/base.css`: Added `sectionWipInfo`, `syncWipIndicators`, `EventSource("/events")` with `stopEvents()` cleanup in `destroy()`, `.kb-show-wip-stage` placeholder while SHOW runs, and `await loadManifest()` before showing `"kb-doc finished updating."`.
-- `resources/app/shell.js` & `resources/v402_app.css`: Added `syncDocWipStatus()` (`N WIP` pill on `#v42-nav-logs` and `Docs Â· WIP â†—` on `#v42-docs-top-btn`) with timer cleanup when idle.
+- `resources/app/shell.js` & `resources/v402_app.css`: Added `syncDocWipStatus()` (`N WIP` pill on `#v42-nav-logs` and `Docs · WIP ↗` on `#v42-docs-top-btn`) with timer cleanup when idle.
 - `tests/test_v4_version_doc_and_runner.py`, `tests/test_v402_defaults_and_ui.py`, `dist/kanbanBoard.plugin`: Updated unit/UI tests and verified rebuilt plugin zip (107 entries, `testzip() == None`, contains updated assets).
 
 ## Testing Ladder

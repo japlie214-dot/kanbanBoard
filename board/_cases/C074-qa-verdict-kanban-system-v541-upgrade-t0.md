@@ -24,7 +24,7 @@ attachments: []
 ## Testing Ladder
 - **Unit (`unit`)**: `$env:KANBAN_TEST_AUTO_CONFIRM="1"; python -m unittest discover -s tests -p "test_*.py" -v` -> `Ran 124 tests in 20.852s`, `OK`.
 - **Integration (`integration`)**: `wire_v520.py --check`, `wire_v530.py --check`, `wire_v540.py --check`, `wire_v541.py --check` all exited `0`; `python kb.py lint` returned `{"errors": [], "warnings": []}`; `dist/kanbanBoard.plugin` verified for exact 121-file list and SHA-256 parity against `package.collect_all_files()`; live `collect_case_evidence(Path("board"), "kanban-system", ["kanban-system/v540-upgrade/T001"])` returned `['C066', 'C067', 'C056', 'C027', 'C019', 'C017']`.
-- **Component (`component`)**: n/a â€” covered by unit and viewer HTTP integration tests.
+- **Component (`component`)**: n/a — covered by unit and viewer HTTP integration tests.
 - **E2E (`e2e`)**: `test_runner_tell_and_show_prompts_include_zero_case_tiers` and live HTTP `/health` + `/api/doc/*` checks in `test_v520`/`test_v530`/`test_v540` passed.
 
 ## Positive + Pluto Witness

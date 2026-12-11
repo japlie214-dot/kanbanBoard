@@ -33,6 +33,6 @@ attachments: []
 
 ## Advisory Notes (P2, not blocking)
 - Same accepted family as the all-digit password limit: `https://u:1234?@host/x` -> `https://u:1234?<redacted>` (the plain-authority check accepts `u:1234`, so the userinfo survives up to '?'). Equivalent to the accepted '/' variant; recommend folding it into the known-limit list.
-- Over-redaction (display only, no secret leak): a non-plain authority (non-ASCII host such as an IDN, or a `%25` IPv6 zone id) together with an '@' later in the path is mangled, since the fallback picks the path '@'. E.g. `https://mÃ¼nchen.de/@user/pkg` -> `https://user/pkg`; `http://[fe80::1%25eth0]:8080/@scope/pkg` would likewise lose its host. Rare for MCP endpoints; could be tightened by only falling back when the authority contains ':' or is bracketed.
+- Over-redaction (display only, no secret leak): a non-plain authority (non-ASCII host such as an IDN, or a `%25` IPv6 zone id) together with an '@' later in the path is mangled, since the fallback picks the path '@'. E.g. `https://münchen.de/@user/pkg` -> `https://user/pkg`; `http://[fe80::1%25eth0]:8080/@scope/pkg` would likewise lose its host. Rare for MCP endpoints; could be tightened by only falling back when the authority contains ':' or is bracketed.
 
 ## Verdict: PASS

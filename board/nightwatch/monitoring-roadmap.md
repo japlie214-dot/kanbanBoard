@@ -1,4 +1,4 @@
-# Monitoring roadmap â€” 2026-12-03
+# Monitoring roadmap — 2026-12-03
 
 ## Direction
 The dashboard is a read-only monitor. Maximize useful visibility of recorded, authorized evidence without dashboard-originated broker, phone, trading, or administrative commands. Distinguish recorded data from live observations, preserve freshness and provenance, and show missing, partial, stale or unverified evidence honestly. Do not expose secrets or unreviewed sensitive data.

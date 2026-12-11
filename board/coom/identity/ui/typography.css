@@ -1,4 +1,4 @@
-/* coommunity â€” Typography Tokens (Sentence case, capped 400/500/600, tabular-nums) */
+/* coommunity — Typography Tokens (Sentence case, capped 400/500/600, tabular-nums) */
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, Consolas, monospace;

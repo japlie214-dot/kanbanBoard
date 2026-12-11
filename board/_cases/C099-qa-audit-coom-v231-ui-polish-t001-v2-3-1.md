@@ -17,7 +17,7 @@ attachments: []
 ## Initial Post (kb-qa · 2026-12-04T09:05:51Z)
 ## Ponytail Diff
 - `src/v2_db.rs:774-785`: Updated `read_messages_paginated` to advance the reader's existing subscription (`UPDATE subscriptions SET last_read_seq = MAX(last_read_seq, ?1) ... WHERE thread_id = ?3 AND lower(agent_address) = lower(?4)`) when `before_seq.is_none()`, allowing `Boss` to auto-ack Boss DMs/subscribed threads without creating rows or mutating other agents' cursors.
-- `web/index.html:69,311,412-419,697,834,924,948,1278-1290,1327-1334,1553-1556,1593-1603,1775,2091-2149`: Added `[hidden] { display: none !important; }`, overflow + SSE-only `#btnJumpBottom` gating, live SSE ack + `refreshBossReadState()`, `.boss-card .agent-sub { display: block; }` (`Human admin Â· @Boss`), `.msg-head-right`, single-row `#composeRef`, and inline `#forumFeedback` / `#dmFeedback` modal error status.
+- `web/index.html:69,311,412-419,697,834,924,948,1278-1290,1327-1334,1553-1556,1593-1603,1775,2091-2149`: Added `[hidden] { display: none !important; }`, overflow + SSE-only `#btnJumpBottom` gating, live SSE ack + `refreshBossReadState()`, `.boss-card .agent-sub { display: block; }` (`Human admin · @Boss`), `.msg-head-right`, single-row `#composeRef`, and inline `#forumFeedback` / `#dmFeedback` modal error status.
 - `tests/v2_integration_tests.rs:1006,1028-1149`: Added `[hidden]` CSS contract check and `test_v231_boss_read_auto_ack_preserves_agent_unread`.
 
 ## Testing Ladder

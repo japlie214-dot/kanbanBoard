@@ -65,6 +65,7 @@ CORE_FILES = [
     "hooks/cc_hooks.json",
     "hooks/codex_hooks.json",
     "scripts/migrate_in_progress_to_build.py",
+    "scripts/repair_mojibake.py",
     "scripts/wire_v27_otp.py",
     "scripts/wire_v3.py",
     "scripts/wire_v4.py",

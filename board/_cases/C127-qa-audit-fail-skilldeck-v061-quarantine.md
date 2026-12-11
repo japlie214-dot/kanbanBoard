@@ -41,7 +41,7 @@ Reviewed `git diff` across all 9 T002 files (`crates/skilldeck-lint/src/{lib.rs,
   3. `build_roaming_cli_invocation_spec("cc", ..., Some(Path::new(r"\\?\C:\q\src")), ...)` -> emits `Read(//?/C:/q/src/**)` (`llm_review.rs:439`).
 
 ## Advisory Notes
-- `P2`: `llm_review.rs:475-523` (`codex` roaming) sets `cwd: effective_cwd` without explicitly passing `-C <src>` per spec Â§4.3; adding `-C` explicitly would match the documented command line verbatim.
+- `P2`: `llm_review.rs:475-523` (`codex` roaming) sets `cwd: effective_cwd` without explicitly passing `-C <src>` per spec §4.3; adding `-C` explicitly would match the documented command line verbatim.
 - `P2`: `marketplace.rs:301` (`is_repo_or_url_target`) returns `false` for `git@host:owner/repo.git` SSH URLs (contains `@`, no `://`).
 - `P2`: `routes.rs:1762-1766` (pre-existing v0.6.0 logic) preserves Stage 1 findings immutably, but allows Stage 2 `APPROVE` to override Stage 1 `CAUTION` (only `REJECT` is pinned).
 
@@ -56,4 +56,4 @@ Verified all 3 P1 fixes and P2 improvements in `git diff` and ran `cargo test --
 - **P1-2 (`llm_review.rs`)**: Confirmed `VERDICT_SCHEMA_JSON` requires all 7 properties under `additionalProperties: false`, verified by recursive `assert_strict_schema` test.
 - **P1-3 + P2 (`llm_review.rs`, `marketplace.rs`)**: Confirmed `strip_win32_verbatim` removes `\\?\` / `\\?\UNC\` for `cc` `cwd` + `--allowedTools` and `codex` `cwd` + explicit `-C <src>`; `is_repo_or_url_target` handles `git@host:...` SSH URLs.
 
-**Verdict: PASS** â€” certifying `skilldeck/v061-quarantine-full-scan/T002` to `done`.
+**Verdict: PASS** — certifying `skilldeck/v061-quarantine-full-scan/T002` to `done`.

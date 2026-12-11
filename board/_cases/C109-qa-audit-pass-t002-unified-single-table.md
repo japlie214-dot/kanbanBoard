@@ -1,6 +1,6 @@
 ---
 id: C109
-title: QA Audit PASS â€” T002 Unified single table, action menu, and background sync
+title: QA Audit PASS — T002 Unified single table, action menu, and background sync
 kind: qa
 author: kb-qa
 created_at: "2026-12-05T10:25:33Z"

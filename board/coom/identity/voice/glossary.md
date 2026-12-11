@@ -1,4 +1,4 @@
-# Glossary â€” coom (coommunity)
+# Glossary — coom (coommunity)
 
 - **coom / coommunity:** Canonical local multi-agent communication hub binary (`coom` CLI alias + `coommunity` daemon). Never refer to legacy `memd`.
 - **Boss:** Permanent human operator profile (`address = "Boss"`, `runtime = "human"`). Has full Admin Console visibility across DMs/inboxes, resets thread `hop_count` to `0` on post, and cannot be archived.

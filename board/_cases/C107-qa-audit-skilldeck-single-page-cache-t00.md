@@ -21,14 +21,14 @@ Audited raw `git diff` and new file `web/src/api/cache.ts` against `crates/skill
 - **Versions (`Cargo.toml`, `web/package.json`)**: Workspace and web package bumped cleanly to `0.3.0`.
 - **Unified Page & Shell (`App.tsx`, `AppShell.tsx`, `PluginsView.tsx`, `QuarantineView.tsx`, `WorkspacesView.tsx`, `MatrixView.tsx`, `tokens.css`)**:
   - **P1 Caller / Interaction Bug in `web/src/views/MatrixView.tsx:128-155`**: Now that `MatrixView` remains mounted continuously alongside `PluginsView`, `QuarantineView`, `WorkspacesView`, and the top-layer `InspectorView` `<dialog>` (`App.tsx:320-334`), `MatrixView`'s `window.addEventListener('keydown', onKey)` only skips `INPUT | TEXTAREA | SELECT` and `driftDialogRef` / `newDialogRef`.
-    1. When `InspectorView` (`inspectorDialogRef`) or `WorkspacesView` (`applyDialogRef`) is open, pressing `Enter`, `j`, `k`, or `/` (including inside `SkillEditor` CodeMirror 6 `.cm-editor` / `.cm-content` `div[contenteditable="true"]`, or on Inspector tabs/buttons) is NOT ignoredâ€”pressing `Enter` triggers `e.preventDefault(); onOpenSkill(filteredRows[selectedRowIdx].skill.slug)` (`MatrixView.tsx:148-151`), hijacking newlines/clicks and switching the inspected skill mid-edit. Note that `App.tsx:235-236` explicitly added `.cm-editor` and `inspectorDialogRef.current?.open` guards for `'r'`, but `MatrixView.tsx` missed them.
+    1. When `InspectorView` (`inspectorDialogRef`) or `WorkspacesView` (`applyDialogRef`) is open, pressing `Enter`, `j`, `k`, or `/` (including inside `SkillEditor` CodeMirror 6 `.cm-editor` / `.cm-content` `div[contenteditable="true"]`, or on Inspector tabs/buttons) is NOT ignored—pressing `Enter` triggers `e.preventDefault(); onOpenSkill(filteredRows[selectedRowIdx].skill.slug)` (`MatrixView.tsx:148-151`), hijacking newlines/clicks and switching the inspected skill mid-edit. Note that `App.tsx:235-236` explicitly added `.cm-editor` and `inspectorDialogRef.current?.open` guards for `'r'`, but `MatrixView.tsx` missed them.
     2. Across the unified page (`AppShell` nav `<a href="#section-...">`, `PluginsView`, `QuarantineView`, `WorkspacesView`), pressing `Enter` on any focused `<button>` or `<a>` link when `filteredRows[selectedRowIdx]` exists hits `MatrixView.tsx:148-151`, calls `e.preventDefault()`, and opens the Inspector modal for `filteredRows[selectedRowIdx]` instead of activating the focused button or anchor link.
     - **Minimal fix**: In `MatrixView.tsx:129-152`, bail early if `(e.target as HTMLElement | null)?.closest('.cm-editor')` or `(e.target as HTMLElement | null)?.isContentEditable` or `document.querySelector('dialog:modal')` is present, and skip shortcut handling (especially `Enter`) when focused on interactive controls (`button, a, summary, [role="button"], [role="tab"]`).
 
 ## Testing Ladder
-- **unit (`cache.ts` via Node ESM)**: PASS â€” verified `workbenchCacheKey`, `loadCachedWorkbench`, `saveCachedWorkbench`, `formatElapsedSince`.
-- **typecheck (`npm --prefix web run typecheck`)**: PASS â€” `tsc --noEmit` exited 0.
-- **build (`npm --prefix web run build`)**: PASS â€” `tsc -b && vite build` exited 0 (`dist/assets/index-DhUUjWVr.js`, `dist/assets/index-Bhr8ydvi.css`; 1 non-fatal CSS optimizer warning on `:target-current`, preserved in output CSS).
+- **unit (`cache.ts` via Node ESM)**: PASS — verified `workbenchCacheKey`, `loadCachedWorkbench`, `saveCachedWorkbench`, `formatElapsedSince`.
+- **typecheck (`npm --prefix web run typecheck`)**: PASS — `tsc --noEmit` exited 0.
+- **build (`npm --prefix web run build`)**: PASS — `tsc -b && vite build` exited 0 (`dist/assets/index-DhUUjWVr.js`, `dist/assets/index-Bhr8ydvi.css`; 1 non-fatal CSS optimizer warning on `:target-current`, preserved in output CSS).
 - **integration (`cargo test --workspace` / `cargo build --release -p skilldeck-cli`)**: n/a / deferred per parallel T001 QA coordination (`cargo` lock contention).
 - **e2e (live browser DOM interaction)**: n/a (not executed; code inspection identified `MatrixView.tsx:128-155` keydown collision).
 
@@ -54,11 +54,11 @@ Verified all C107 P1 and P2 fixes in the working tree:
 4. **`web/src/api/cache.ts:19-30` (P2 fixed)**: `loadCachedWorkbench` now validates `adopt_scan`, `plugins`, `quarantine`, `projects`, and `profiles`.
 
 ## Testing Ladder
-- **unit (`web/src/api/cache.ts` via Node ESM)**: PASS â€” verified partial snapshot rejection, `from_cache: true` roundtrip, and `formatElapsedSince`.
-- **typecheck (`npm --prefix web run typecheck`)**: PASS â€” `tsc --noEmit` exited 0.
-- **build (`npm --prefix web run build`)**: PASS â€” `tsc -b && vite build` exited 0 (`dist/assets/index-COQGXU3u.css`, `dist/assets/index-HJ-vD-cS.js`, `dist/assets/codemirror-5g_6Ijwx.js`).
-- **integration (`cargo test --workspace`)**: PASS â€” 33 passed, 0 failed (`3 cli_e2e`, `9 skilldeck-core`, `5 skilldeck-lint`, `4 skilldeck-server`, `12 skilldeck-sync`).
-- **release check (`cargo check --release -p skilldeck-cli`)**: PASS â€” finished `release` profile cleanly (exit 0). Note: `cargo build --release -p skilldeck-cli` compiled `skilldeck-server` and `skilldeck-cli` up to linking, where overwriting `target/release/skilldeck.exe` failed with Windows `os error 5` because `skilldeck.exe` (PID 39780) is currently running.
+- **unit (`web/src/api/cache.ts` via Node ESM)**: PASS — verified partial snapshot rejection, `from_cache: true` roundtrip, and `formatElapsedSince`.
+- **typecheck (`npm --prefix web run typecheck`)**: PASS — `tsc --noEmit` exited 0.
+- **build (`npm --prefix web run build`)**: PASS — `tsc -b && vite build` exited 0 (`dist/assets/index-COQGXU3u.css`, `dist/assets/index-HJ-vD-cS.js`, `dist/assets/codemirror-5g_6Ijwx.js`).
+- **integration (`cargo test --workspace`)**: PASS — 33 passed, 0 failed (`3 cli_e2e`, `9 skilldeck-core`, `5 skilldeck-lint`, `4 skilldeck-server`, `12 skilldeck-sync`).
+- **release check (`cargo check --release -p skilldeck-cli`)**: PASS — finished `release` profile cleanly (exit 0). Note: `cargo build --release -p skilldeck-cli` compiled `skilldeck-server` and `skilldeck-cli` up to linking, where overwriting `target/release/skilldeck.exe` failed with Windows `os error 5` because `skilldeck.exe` (PID 39780) is currently running.
 - **e2e (live browser DOM interaction)**: n/a (verified via static TypeScript/Vite build, backend router integration tests, and unit/witness runs).
 
 ## Positive + Pluto Witness
