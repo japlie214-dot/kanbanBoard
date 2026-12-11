@@ -23,6 +23,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+import kb_fs
+
 SEMVER_RE = re.compile(r"^[vV]?(\d+)\.(\d+)\.(\d+)$")
 
 STOP_WORDS = frozenset({
@@ -103,10 +105,8 @@ def load_version_state(board: Path, project: str) -> dict[str, Any]:
 
 def save_version_state(board: Path, project: str, state: dict[str, Any]) -> None:
     p = _versions_path(board, project)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(state, indent=2, sort_keys=False) + "\n", encoding="utf-8", newline="\n")
-    tmp.replace(p)
+    # Holds agent-written release notes; same lock retry as every other board write.
+    kb_fs.atomic_write_text(p, json.dumps(state, indent=2, sort_keys=False) + "\n", newline="\n")
 
 
 def _sync_project_md_version(board: Path, project: str, version: str, updated_at: str) -> None:
@@ -128,12 +128,12 @@ def _sync_project_md_version(board: Path, project: str, version: str, updated_at
                 fm = re.sub(r"^version_updated_at:\s*.*$", f"version_updated_at: {updated_at}", fm, count=1, flags=re.M)
             else:
                 fm = fm.rstrip() + f"\nversion_updated_at: {updated_at}"
-            pm.write_text(f"---\n{fm}\n---\n{body}", encoding="utf-8", newline="\n")
+            kb_fs.atomic_write_text(pm, f"---\n{fm}\n---\n{body}", newline="\n")
             return
     # Fallback: prepend clean YAML frontmatter
-    pm.write_text(
+    kb_fs.atomic_write_text(
+        pm,
         f"---\nversion: {version}\nversion_updated_at: {updated_at}\n---\n\n{text}",
-        encoding="utf-8",
         newline="\n",
     )
 

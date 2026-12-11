@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import kb_doc_store
+import kb_fs
 try:
     import kb_logs
 except ImportError:
@@ -136,10 +137,8 @@ def _save_jobs(board: Path, jobs: list[dict[str, Any]]) -> None:
     active = [j for j in jobs if j.get("status") in ("queued", "running", "deferred")]
     done = [j for j in jobs if j.get("status") not in ("queued", "running", "deferred")][-200:]
     merged = done + active
-    tmp = p.with_name(p.name + ".tmp")
     text = ("\n".join(json.dumps(j, ensure_ascii=False) for j in merged) + "\n") if merged else ""
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    tmp.replace(p)
+    kb_fs.atomic_write_text(p, text, newline="\n")
 
 
 def recover_interrupted_jobs(board: Path) -> int:

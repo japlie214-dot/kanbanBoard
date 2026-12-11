@@ -8,7 +8,6 @@ Replaces disconnected `evidence/*.md` files with structured Case threads stored 
   - Auto-archives stale Cases into `board/_cases/_archive/YYYY/` once all linked tickets are deleted or done >= 180 days.
 """
 from __future__ import annotations
-import kb_fs
 
 import json
 import math
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import kb_crud
+import kb_fs
 
 MAX_LINKED_TICKETS = 100
 DEFAULT_ARCHIVE_DONE_DAYS = 180

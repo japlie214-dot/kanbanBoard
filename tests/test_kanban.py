@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 # Add project root
@@ -526,8 +527,10 @@ class TestKanbanCore(unittest.TestCase):
         app = kb.api_qa_approve(ref, qa["qa_nonce"], str(ev_path), "Fuzzy QA passed", self.board)
         self.assertEqual(app["to"], "done")
 
+    @unittest.mock.patch.dict(os.environ, {"KANBAN_TEST_AUTO_CONFIRM": "1"})
     def test_viewer_server_and_ui_payload_masterclass(self):
         """Test the viewer HTTP server, SSE events, payload enrichment, and security invariants."""
+        # The human-approval route below would otherwise pop a real OS dialog on the developer's desktop.
         # 1. Test payload enrichment
         payload = kb.api_board_payload(self.board)
         self.assertIn("board", payload)

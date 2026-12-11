@@ -1165,9 +1165,9 @@ def api_init(project: str, epic: Optional[str], board: Path):
     proj_dir.mkdir(parents=True, exist_ok=True)
     proj_md = proj_dir / "project.md"
     if not proj_md.exists():
-        proj_md.write_text(
+        kb_fs.atomic_write_text(
+            proj_md,
             f"---\nname: {project}\nstate: active\nsummary: Core {project} charter\nrepo: .\n---\n",
-            encoding="utf-8"
         )
     if epic:
         if not SLUG_RE.match(epic):
@@ -1176,9 +1176,9 @@ def api_init(project: str, epic: Optional[str], board: Path):
         epic_dir.mkdir(exist_ok=True)
         epic_md = epic_dir / "epic.md"
         if not epic_md.exists():
-            epic_md.write_text(
+            kb_fs.atomic_write_text(
+                epic_md,
                 f"---\nname: {epic}\nstate: active\nsummary: Milestone for {epic}\nrepo: .\n---\n",
-                encoding="utf-8"
             )
 
 

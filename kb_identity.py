@@ -17,6 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import kb_fs
+
 try:
     import kb_repo_id  # type: ignore
 except ImportError:
@@ -465,7 +467,7 @@ def identity_write(
     saved: List[str] = []
     for target, clean_rel, final_text in staged_targets:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(final_text, encoding="utf-8")
+        kb_fs.atomic_write_text(target, final_text)
         saved.append(clean_rel)
 
     return {

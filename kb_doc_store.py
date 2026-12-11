@@ -25,6 +25,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+import kb_fs
+
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 DEFAULT_DOC_CONFIG: dict[str, Any] = {
@@ -69,10 +71,7 @@ def validate_slug(slug: str) -> str:
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    tmp.replace(path)
+    kb_fs.atomic_write_text(path, text, newline="\n")
 
 
 def _atomic_write_json(path: Path, data: Any) -> None:
