@@ -85,8 +85,10 @@ def lint_docs(board: Path, split_frontmatter) -> list[str]:
                 warnings.append(f"{p_dir.name}/project.md: unreadable ({type(e).__name__}); fix its encoding.")
                 body = None
             if body is not None and not has_verify_commands(body):
-                warnings.append(f"{p_dir.name}/project.md: no verify commands; add a '## Verify' section with the "
-                                "commands that prove the project works (kanban_doc action='edit').")
+                # Works from the CLI too: edit the file in place (kb.py doc -w would overwrite the whole charter).
+                warnings.append(f"{p_dir.name}/project.md: no verify commands. Add a section '## Verify' with a fenced "
+                                f"bash block of the commands that prove the project works, by editing "
+                                f"{(p_dir / 'project.md').as_posix()} directly or with kanban_doc action='edit'.")
         for e_dir in sorted(p_dir.iterdir()):
             epic_md = e_dir / "epic.md"
             if not e_dir.is_dir() or not epic_md.is_file():

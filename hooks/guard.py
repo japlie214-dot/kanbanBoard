@@ -43,7 +43,7 @@ PROTECTED_CMD_PATTERNS = [
     (re.compile(r"mcp_server\.py[^\n]*--mode\s+qa", re.I), "Direct invocation of mcp_server.py --mode qa via shell is forbidden."),
     (re.compile(r"\bkb\.py\b[^\n]*\bqa[_-]?(?:start|approve|reject)\b", re.I), "QA approval via kb.py CLI is forbidden."),
     (re.compile(r"\b(?:api_(?:manual_approve|human_decide|qa_(?:start|approve|reject|arbitrate))|mark_arbiter_required)\b", re.I), "Direct invocation of QA, arbiter or human-decision Python APIs via shell is forbidden."),
-    (re.compile(r"(?:127\.0\.0\.1|localhost):789\d|manual[-_]?approve", re.I), "Calling the human web viewer approval endpoint via shell is forbidden."),
+    (re.compile(r"(?:127\.0\.0\.1|localhost):789\d|manual[-_]?approve", re.I), "Calling the human web viewer approval endpoint via shell is forbidden. Approvals are made by a person in the viewer. To check the viewer is running, use Get-NetTCPConnection or netstat for the port (v571 T008)."),
     # Secret files, kb-qa.md and board/ are checked as resolved paths in check_command, not as bare words,
     # so 'git diff -- templates/kb-qa.md' or a grep for a secret's name in the source is not blocked.
     (re.compile(r"\b(?:load_passkey|ensure_and_inject_passkey|rotate_passkey|write_passkey|generate_passkey|inject_passkey_into_agent_file|passkey_file)\b", re.I), "Direct invocation of kb_qa_otp passkey helpers via shell is forbidden."),
@@ -92,17 +92,42 @@ def is_protected_read_path(raw_path: str) -> bool:
 SECRET_FILE_NAMES = (".qa_passkey", ".qa_secret", ".qa_passkey_arbiter")
 # Tools that walk directories, and flags that make other tools do so.
 _RECURSIVE_RE = re.compile(
-    r"(?:^|[\s;&|(])(?:rg|find|tree|fd|du|robocopy|xcopy)(?:\.exe)?(?=\s|$)|\s-[A-Za-z]*[rR][A-Za-z]*(?=\s|$)"
+    r"(?:^|[\s;&|(])(?:rg|find|tree|fd|du|robocopy|xcopy|tar|7z|7za|compress-archive)(?:\.exe)?(?=\s|$)"
+    r"|\bAllDirectories\b|\s-[A-Za-z]*[rR][A-Za-z]*(?=\s|$)"
     # '**' is recursive as a path glob ('**/x', 'x/**'), not as Python/JS unpacking ('{**d}', 'f(**kw)', 'a ** 2').
     r"|\s--recursive\b|\s-recurse\b|\s/s(?=\s|$)|(?:^|[\s'\"=:])\*\*(?=[\\/'\"])|[\\/]\*\*", re.I)
-_BARE_ROOT_RE = re.compile(r"(?:^|[\s(|;&])['\"]?[\\/]['\"]?(?=$|[\s;|&)])")
+_BARE_ROOT_RE = re.compile(r"(?:^|[\s(|;&,])['\"]?[\\/]+['\"]?(?=$|[\s;|&),])")
+_DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]?$")
 _WRITE_RE = re.compile(
     r">{1,2}(?!&)\s*(?!/dev/null|\$null\b|nul\b)|\b(?:sed\s+-i|perl\s+-i|tee|set-content|add-content|out-file|clear-content|remove-item|move-item|copy-item"
     r"|rename-item|new-item|rm|mv|cp|del|erase|ren|move|copy|truncate|dd|chmod|chown|touch|git\s+(?:checkout|restore|rm|mv|apply))\b",
     re.I)
 _CD_RE = re.compile(r"(?:^|[;&|\n]\s*|\s)(?:cd|chdir|pushd|set-location|push-location|sl)\s+(['\"]?)([^;&|\n'\"]+)\1", re.I)
 _ENC_RE = re.compile(r"\s-(?:e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+['\"]?([A-Za-z0-9+/=]{8,})", re.I)
-_ENV_RE = re.compile(r"\$env:([A-Za-z_][A-Za-z0-9_]*)|\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}|%([A-Za-z_][A-Za-z0-9_]*)%|\$([A-Za-z_][A-Za-z0-9_]*)", re.I)
+_ENV_RE = re.compile(r"\$env:([A-Za-z_][A-Za-z0-9_]*)|\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}|%([A-Za-z_][A-Za-z0-9_]*)%"
+                     r"|\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)", re.I)  # ${HOME} too (C220 F8)
+# Code that walks a tree from inside an interpreter (C220 F8).
+_CODE_WALK_RE = re.compile(r"\bos\.walk\s*\(|\.r?glob\s*\(\s*['\"]\*\*|\.rglob\s*\(|\bglob\.i?glob\s*\([^)]*recursive\s*=\s*True"
+                           r"|\bscandir\b.*\brecurs|\bwalkdir\b|\bWalkDir\b|\brecursive\s*[:=]\s*true\b"
+                           r"|\bshutil\.(?:copytree|make_archive|rmtree)\b|\bfs\.cpSync\b", re.I)
+# Running inline code: only then are code spellings like os.sep or .anchor rewritten (C224 F5: 'grep "os.sep"' is text).
+_INLINE_CODE_RE = re.compile(r"(?:^|[\s;&|(])(?:python[0-9.]*|py|node|deno|bun|ruby|perl)(?:\.exe)?\s+(?:-[A-Za-z]*\s+)*"
+                             r"(?:-c|-e|-|--eval)(?=\s|$)|<<-?\s*['\"]?\w+", re.I)
+# PowerShell / .NET spellings of the drive root: always a root, never search text in practice (C224 F1).
+_PS_ROOT_RE = re.compile(r"\[(?:System\.)?IO\.Path\]::GetPathRoot\s*\([^)]*\)|\bSplit-Path\s+-Qualifier\s+\S+"
+                         r"|\[(?:System\.)?IO\.Directory\]::GetDirectoryRoot\s*\([^)]*\)", re.I)
+_HOME_CALL_RE = re.compile(r"\b[A-Za-z_][\w.]*\.home\s*\(\s*\)"  # Path.home(), pathlib.Path.home(), P.home() (C224 F6)
+                           r"|\bos\.environ(?:\.get)?\s*[\[(]\s*['\"](?:USERPROFILE|HOME)['\"]\s*[\])]"
+                           r"|\bos\.getenv\s*\(\s*['\"](?:USERPROFILE|HOME)['\"]\s*\)"
+                           r"|\b(?:require\s*\(\s*['\"]os['\"]\s*\)|os)\.homedir\s*\(\s*\)", re.I)
+# PowerShell spelling of home: always rewritten (it is a call, not search text, in practice).
+_PS_HOME_RE = re.compile(r"\[(?:System\.)?Environment\]::GetFolderPath\([^)]*\)", re.I)
+# expanduser('~/sub') -> <home>/sub (C223 F2)
+_EXPANDUSER_RE = re.compile(r"\bos\.path\.expanduser\s*\(\s*['\"]~([^'\"]*)['\"]\s*\)", re.I)
+# Code spellings of the drive root: os.sep, os.path.abspath(os.sep), Path('/'), .anchor (C223 F1)
+_ROOT_CALL_RE = re.compile(r"\bos\.path\.abspath\s*\(\s*os\.(?:sep|altsep)\s*\)|\bos\.(?:sep|altsep)\b"
+                           r"|\b(?:pathlib\.)?(?:Pure)?(?:Windows)?Path\s*\(\s*['\"][\\/]+['\"]\s*\)(?:\.resolve\(\s*\))?"
+                           r"|\.anchor\b|(?:\b\w+|\brequire\s*\(\s*['\"]path['\"]\s*\))\.parse\s*\((?:[^()]|\([^()]*\))*\)\.root\b|\bpath\.sep\b", re.I)
 
 
 def _expand_env(s: str) -> str:
@@ -113,7 +138,8 @@ def _expand_env(s: str) -> str:
         return os.environ.get(name, os.environ.get(name.upper(), m.group(0)))
     s = _ENV_RE.sub(rep, s)
     # '~' as a word, also inside '$(echo ~)' (C219 F4)
-    return re.sub(r"(?:(?<=^)|(?<=[\s'\"(=]))~(?=[\\/]|$|[\s)'\";|&`])",
+    # A quoted '~' counts only as its own argument (' "~" ', "='~'"), not inside code text like expanduser('~') (C225).
+    return re.sub(r"(?:(?<=^)|(?<=[\s(=])|(?<=[\s=]['\"])|(?<=^['\"]))~(?=[\\/]|$|[\s)'\";|&`])",
                   lambda _m: os.path.expanduser("~").replace("\\", "/"), s)
 
 
@@ -123,6 +149,15 @@ def _command_variants(cmd: str) -> list[str]:
     out = [cmd]
     flat = cmd.replace("`", "")
     flat = re.sub(r"['\"]\s*\+\s*['\"]", "", flat)  # 'kanban'+'Board' -> kanbanBoard
+    flat = flat.replace('\\"', '"').replace("\\'", "'")  # python -c "...expanduser(\"~\")..." (C223 F2)
+    home = os.path.expanduser("~").replace("\\", "/")
+    flat = _PS_HOME_RE.sub(lambda _m: " " + home + " ", flat)
+    flat = _PS_ROOT_RE.sub(" / ", flat)  # a standalone root word, so the bare-root rule sees it
+    if _INLINE_CODE_RE.search(flat):
+        # Code spellings are only code when code runs; in 'rg "Path.home()" hooks' they are search text (C225 F7).
+        flat = _EXPANDUSER_RE.sub(lambda m: " " + home + m.group(1).replace("\\", "/") + " ", flat)
+        flat = _HOME_CALL_RE.sub(lambda _m: " " + home + " ", flat)  # Path.home() etc.
+        flat = _ROOT_CALL_RE.sub(" / ", flat)
     flat = _expand_env(flat)
     out.append(flat)
     out.append(re.sub(r"['\"()]", "", flat))
@@ -265,7 +300,7 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
             return "Direct shell access to KANBAN_BOARD_ROOT is forbidden; use Kanban MCP tools."
         # Recursion is judged on the whole command: pipes, xargs and quotes can join a recursive tool in one
         # place to a root named in another (C219 F1-F3).
-        recursive = bool(_RECURSIVE_RE.search(variant))
+        recursive = bool(_RECURSIVE_RE.search(variant) or _CODE_WALK_RE.search(variant))
         writes = bool(_WRITE_RE.search(variant))
         # Relative paths and cd: resolve against the working dir and every directory the command changes to.
         bases = [cwd]
@@ -281,12 +316,23 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
         # from splitting a sed expression or a quoted string is not a root.
         bare_root_word = bool(_BARE_ROOT_RE.search(variant))
         for tok in tokens:
-            if not _looks_like_path(tok) or tok.startswith("\\."):  # '\.qa_x' is a regex escape, not a path
+            if _DRIVE_RE.match(tok):  # 'C:' / 'C:\' (C220 F7): the drive root
+                tok = tok[:2] + "/"
+            elif not _looks_like_path(tok) or tok.startswith("\\."):  # '\.qa_x' is a regex escape, not a path
                 continue
-            if tok in ("/", "\\") and not bare_root_word:
-                continue
+            if re.fullmatch(r"[\\/]+", tok):  # '/', '//', '\\' (C220 F6, F7)
+                if not bare_root_word:
+                    continue
+                tok = "/"
             for base in bases:
                 r = _resolve(tok, base)
+                # A wildcard below a folder ('/*', '~/*', '~\*') walks that folder when the command recurses.
+                if recursive and any(ch in r for ch in "*?["):
+                    prefix = re.split(r"[*?\[]", r, maxsplit=1)[0].rsplit("/", 1)[0] or "/"
+                    if re.fullmatch(r"[A-Za-z]:", prefix):
+                        prefix += "/"
+                    if _reaches_secret_dir(_resolve(prefix, base), True):
+                        return f"'{tok}' expands below a folder that holds the QA secrets, and the command recurses; narrow the path."
                 if _is_board_path(r):
                     return f"Shell access to the Kanban board '{tok}' (resolves to {r}) is forbidden; use Kanban MCP tools."
                 if _is_secret_path(r):

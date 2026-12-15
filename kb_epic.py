@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 _SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 _TICKET_FILE_RE = re.compile(r"^T(\d{3,4})[-_].*\.md$|^T(\d{3,4})\.md$", re.I)
-_PLACEHOLDER_RE = re.compile(r"^milestone\s+for\s+", re.I)
+_PLACEHOLDER_RE = re.compile(r"^(milestone\s+for\s+|\(not written yet)", re.I)  # v571 T006 wording too
 MIN_EPIC_SUMMARY_CHARS = 12
 
 

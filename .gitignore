@@ -17,3 +17,6 @@ board/_cases/.last_archive
 
 # Upgrade bundles
 kanbanBoard-*-upgrade/
+
+# kb-qa eval run logs: local, may hold local paths (baseline.json is the committed record)
+evals/qa/results/

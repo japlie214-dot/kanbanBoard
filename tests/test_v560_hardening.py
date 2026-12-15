@@ -42,6 +42,22 @@ class GuardSegmentTests(unittest.TestCase):
             "python -c \"f(**kw); y = x ** 2 / 3\"",
             "grep -rn \"answer\" kb.py tests/test_v560_qa_outcomes.py",
             "ls src/**/*.py",
+            "grep -r TODO src/*",
+            "python -c \"import os; [print(r) for r, d, f in os.walk('src')]\"",
+            "python -c \"from pathlib import Path; print(list(Path('tests').rglob('*.py')))\"",
+            "echo ${PWD} && ls ${PWD}/tests",
+            "python -c \"import os; print(os.sep.join(['a', 'b']))\"",
+            "python -c \"import os; [1 for _ in os.walk(os.path.join('src', 'x'))]\"",
+            "node -e \"require('fs').readdirSync('src', {recursive:true})\"",
+            # C224 F5: code words inside search text are text, not a root
+            "grep -rn \"os.sep\" hooks",
+            "rg \"\\.anchor\" hooks",
+            "grep -rn \"path.parse\" resources",
+            "tar -czf dist/out.tgz src",
+            # C225 F7: home-call spellings inside search text
+            "rg \"Path.home()\" hooks",
+            "grep -rn \"expanduser('~')\" hooks",
+            "grep -rn \"os.homedir()\" resources",
         ]
         for cmd in cmds:
             ok, msg = shell(cmd)
@@ -58,7 +74,34 @@ class GuardSegmentTests(unittest.TestCase):
                          ("Get-ChildItem -Recurse `\n ~", REPO), ("grep -rl QA_PASSKEY $(echo ~)", REPO),
                          ("printf '.qa_passkey' | xargs -I% cat ~/.kanban/%", REPO),
                          ("ls ~/.kanban/ | xargs -I{} cat ~/.kanban/{}", REPO),
-                         ("cat ~/.kanban/$f", REPO), ("Get-ChildItem ~ -Include **/.qa_* -Recurse", REPO)):
+                         ("cat ~/.kanban/$f", REPO), ("Get-ChildItem ~ -Include **/.qa_* -Recurse", REPO),
+                         # C220 F6-F8: remaining root and home spellings
+                         ("grep -r QA_PASSKEY /,", REPO), ("grep -r QA_PASSKEY //", REPO),
+                         ("grep -r QA_PASSKEY \\\\", REPO), ("grep -r QA_PASSKEY /*", REPO),
+                         ("Get-ChildItem C: -Recurse", REPO), ("Get-ChildItem C:\\ -Recurse", REPO),
+                         ("grep -r QA_PASSKEY C:/*", REPO), ("grep -r QA_PASSKEY ${HOME}", REPO),
+                         ("grep -r QA_PASSKEY ~/*", REPO), ("Get-ChildItem -Recurse ~\\*", REPO),
+                         ("python -c \"import os; [print(r) for r, d, f in os.walk(os.path.expanduser('~'))]\"", REPO),
+                         ("python -c \"from pathlib import Path; print(list(Path.home().rglob('.qa_*')))\"", REPO),
+                         ("python -c \"import os, glob; glob.glob(os.environ['USERPROFILE'] + '/**', recursive=True)\"", REPO),
+                         # C223: os.sep as the root, escaped quotes, Node recursion
+                         ("python -c \"import os; [1 for _ in os.walk(os.sep)]\"", REPO),
+                         ("python -c \"import os; [1 for _ in os.walk(os.path.abspath(os.sep))]\"", REPO),
+                         ("python -c \"import os; [1 for _ in os.walk(os.path.expanduser(\\\"~/\\\"))]\"", REPO),
+                         ("python -c \"from pathlib import Path; list(Path('/').rglob('.qa_*'))\"", REPO),
+                         ("node -e \"require('fs').readdirSync(require('os').homedir(), {recursive:true})\"", REPO),
+                         # C224: PowerShell/.NET/Node root spellings, AllDirectories, copytree, tar, aliased home
+                         ("Get-ChildItem ([System.IO.Path]::GetPathRoot($PWD)) -Recurse", REPO),
+                         ("Get-ChildItem (Split-Path -Qualifier $PWD) -Recurse", REPO),
+                         ("node -e \"const p=require('path'); require('fs').readdirSync(p.parse(process.cwd()).root, {recursive:true})\"", REPO),
+                         ("[IO.Directory]::EnumerateFiles('C:\\', '*', 'AllDirectories')", REPO),
+                         ("[IO.Directory]::GetFiles($HOME, '*', [IO.SearchOption]::AllDirectories)", REPO),
+                         ("python -c \"import os, shutil; shutil.copytree(os.path.expanduser('~'), 'out')\"", REPO),
+                         ("tar -cf out.tar ~", REPO),
+                         ("python -c \"from pathlib import Path as P; list(P.home().rglob('*'))\"", REPO),
+                         # C225 F8
+                         ("node -e \"require('fs').readdirSync(require('path').parse(process.cwd()).root, {recursive:true})\"", REPO),
+                         ("Get-ChildItem ([Environment]::GetFolderPath('UserProfile')) -Recurse", REPO)):
             for tool in ("Bash", "PowerShell"):
                 ok, _ = shell(cmd, tool, cwd)
                 self.assertFalse(ok, f"{tool}: {cmd}")

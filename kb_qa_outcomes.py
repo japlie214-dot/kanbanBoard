@@ -11,6 +11,7 @@ entries with event == "finding_outcomes"; rulings ride on the kb-qa verdict entr
 """
 from __future__ import annotations
 
+import json
 from typing import Any, Optional
 
 import kb_qa_findings
@@ -124,10 +125,15 @@ def validate_rulings(raw: Any, disputed_ids: list[str]) -> list[dict]:
 
 
 def finding_key(f: Optional[dict]) -> Optional[str]:
-    """Identity of a finding across rounds: ids like F1 are reused, so match on file, category and summary."""
+    """Identity of a finding across rounds: ids like F1 are reused, so match on file, category and summary.
+
+    Fields are JSON-encoded as a list, so a '|' inside a field cannot make two different findings collide
+    (the old '|'.join did: file 'a|b' + category 'c' matched file 'a' + category 'b|c'). Case, surrounding
+    and internal whitespace are normalised, so cosmetic rewording of the same finding keeps its key."""
     if not isinstance(f, dict):
         return None
-    return "|".join(str(f.get(k) or "").strip().lower() for k in ("file", "category", "summary"))
+    parts = [" ".join(str(f.get(k) or "").casefold().split()) for k in ("file", "category", "summary")]
+    return json.dumps(parts, ensure_ascii=True)
 
 
 def previously_upheld(hist: list[dict], fid: str, key: Optional[str] = None) -> bool:

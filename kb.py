@@ -838,7 +838,8 @@ def validate_todo_tree(
             if missing_proofs:
                 return False, (
                     f"Cannot move to 'verify': Missing execution proof in '## Execution Log' for checkpoint(s): "
-                    f"{', '.join(missing_proofs)}. Check off nodes via kanban_update with node_proofs."
+                    f"{', '.join(missing_proofs)}. Fix: kb.py update <ticket-ref> --check {missing_proofs[0]} "
+                    f"--proof {missing_proofs[0]}=<what you ran and its result> (or kanban_update with node_proofs)."
                 )
 
         verified_list = ", ".join(n["id"] for n in active_mandatory)
@@ -856,8 +857,9 @@ def check_required_sections(body: str, sections: set[str]) -> list[str]:
     missing = []
     placeholder_exact_starts = (
         'describe the observable result',
-        'exact commands and expected output',
-        'pytest tests/test_feature.py'
+        'replace this with the commands that prove the change',
+        'exact commands and expected output',  # the previous scaffold's Prove line: still refused (C277 F1)
+        'pytest tests/test_feature.py',  # the older scaffold's command: still refused (C278 F5)
     )
     for s in sections:
         pattern = re.compile(r'#{1,3}\s+' + re.escape(s) + r'\b\s*\n(.*?)(?=\n#{1,3}\s+|\Z)', re.S | re.I)
@@ -871,10 +873,12 @@ def check_required_sections(body: str, sections: set[str]) -> list[str]:
             continue
         first_line = content.splitlines()[0].strip().lower()
         if any(first_line.startswith(prefix) for prefix in placeholder_exact_starts):
-            missing.append(f"{s} (contains unedited placeholder text)")
+            quoted = content.splitlines()[0].strip()[:80]
+            missing.append(f"{s} (contains unedited placeholder text: {ascii(quoted)}; replace it with your own text)")
             continue
         if s == "Scope" and ("src/..." in content or "`...`" in content):
-            missing.append("Scope (contains unedited placeholder 'src/...')")
+            bad = next((ln.strip() for ln in content.splitlines() if "src/..." in ln or "`...`" in ln), "")
+            missing.append(f"Scope (contains unedited placeholder: {ascii(bad[:80])}; list the files you actually change)")
             continue
         if len(content) < 10:
             missing.append(f"{s} (content too brief, < 10 chars)")
@@ -1164,7 +1168,9 @@ def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: 
 
     template_body = (
         "\n## Outcome\n"
-        "Describe the observable result from a user or system perspective after this ticket is complete.\n\n"
+        "Describe the observable result from a user or system perspective after this ticket is complete. "
+        "Pattern hint: feature = new behaviour with tests; refactor = behaviour-preserving change; "
+        "spike = investigation, no shipped change.\n\n"
         "## Scope\n"
         "- Allowed files/surfaces:\n"
         "  - `src/...`\n"
@@ -1172,11 +1178,11 @@ def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: 
         "  - `...`\n\n"
         f"{plan_str}\n\n"
         "## Prove\n"
-        "Exact commands and expected output:\n"
+        "Replace this with the commands that prove the change (see the Verify section of project.md):\n"
         "```bash\n"
-        "pytest tests/test_feature.py -v\n"
+        "# the project's verify command goes here\n"
         "```\n"
-        "Expected: All tests pass with zero regressions.\n"
+        "Expected: the commands pass.\n"
     )
 
     content = render_frontmatter(
@@ -1199,6 +1205,12 @@ def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: 
     return {"ref": fref, "path": str(path), "status": "backlog", "title": title}
 
 
+def _init_repo_line() -> str:
+    """The repo field: the workspace root when this session knows it; omitted otherwise (readers default to '.')."""
+    ws = os.environ.get("KANBAN_WORKSPACE_ROOT", "").strip()
+    return f"repo: {Path(ws).resolve().as_posix()}\n" if ws else ""
+
+
 def api_init(project: str, epic: Optional[str], board: Path):
     if not SLUG_RE.match(project):
         raise ValueError(f"Invalid project slug '{project}'")
@@ -1208,7 +1220,7 @@ def api_init(project: str, epic: Optional[str], board: Path):
     if not proj_md.exists():
         kb_fs.atomic_write_text(
             proj_md,
-            f"---\nname: {project}\nstate: active\nsummary: Core {project} charter\nrepo: .\n---\n",
+            f"---\nname: {project}\nstate: active\nsummary: Core {project} charter\n{_init_repo_line()}---\n",
         )
     if epic:
         if not SLUG_RE.match(epic):
@@ -1217,9 +1229,11 @@ def api_init(project: str, epic: Optional[str], board: Path):
         epic_dir.mkdir(exist_ok=True)
         epic_md = epic_dir / "epic.md"
         if not epic_md.exists():
+            # The summary is written as not-yet-written, not as a plausible-looking default (v571 T006).
             kb_fs.atomic_write_text(
                 epic_md,
-                f"---\nname: {epic}\nstate: active\nsummary: Milestone for {epic}\nrepo: .\n---\n",
+                f"---\nname: {epic}\nstate: active\nsummary: (not written yet: one-line epic outcome)\n"
+                f"{_init_repo_line()}---\n",
             )
 
 
@@ -1555,6 +1569,26 @@ def api_unclaim(ref: str, agent_id: str, board: Path) -> dict:
         kb_fs.atomic_write_text(path, render_frontmatter(meta, body))
 
     return {"ref": full_ref(path, board), "owner": None, "unclaimed": True}
+
+
+def read_ticket_text_file(path_arg: str, board: Path) -> str:
+    """Text for kb.py edit @path (v571 T003 F1): only files inside the board root or the current directory are read,
+    so a path from an agent cannot pull arbitrary local files into a ticket."""
+    if not path_arg.strip():
+        raise ValueError("@ needs a file path, for example @plan.md")
+    target = Path(path_arg).expanduser().resolve()
+    allowed = [board.resolve(), Path.cwd().resolve()]
+    if not any(target == root or root in target.parents for root in allowed):
+        raise ValueError(f"refusing to read {path_arg!r}: @path must be inside the board root or the current directory")
+    board_root = board.resolve()
+    if board_root in target.parents:
+        inner = target.relative_to(board_root).parts
+        if any(part.startswith(".") for part in inner):
+            # Board internals (nonce, passkey and history files) are never copied into a ticket (C270 F4).
+            raise ValueError(f"refusing to read {path_arg!r}: dot-prefixed board internals cannot be used as ticket text")
+    if not target.is_file():
+        raise ValueError(f"{path_arg!r} is not a file")
+    return target.read_text(encoding="utf-8")
 
 
 def api_checkpoint(
@@ -3077,6 +3111,26 @@ def main():
     p_move.add_argument("--agent", default=None)
     p_move.add_argument("--force", action="store_true")
 
+    # v571 T003: the CLI reaches the same ticket writes as the MCP tools (kanban_update, kanban_ticket edit).
+    # Long text: pass @path to read it from a file.
+    p_update = sub.add_parser("update", help="Check off plan nodes with proof, skip or uncheck them, declare files")
+    p_update.add_argument("ref", help="Ticket ref (project/epic/Tnnn)")
+    p_update.add_argument("--check", action="append", default=[], metavar="NODE", help="Node ID to mark done (repeatable)")
+    p_update.add_argument("--proof", action="append", default=[], metavar="NODE=TEXT",
+                          help="Execution proof for a node (repeatable); recorded in the Execution Log")
+    p_update.add_argument("--skip", action="append", default=[], metavar="NODE", help="Node ID to mark skipped")
+    p_update.add_argument("--skip-reason", default="", help="Why the skipped nodes were not taken")
+    p_update.add_argument("--uncheck", action="append", default=[], metavar="NODE", help="Node ID to reset to pending")
+    p_update.add_argument("--files", default="", help="Comma-separated files modified for this ticket")
+    p_update.add_argument("--notes", default=None, help="Handover note (also renews the lease)")
+
+    p_edit = sub.add_parser("edit", help="Edit a ticket's Outcome, Scope, Plan or Prove section")
+    p_edit.add_argument("ref", help="Ticket ref (project/epic/Tnnn)")
+    p_edit.add_argument("--outcome", default=None, help="New ## Outcome text, or @path")
+    p_edit.add_argument("--scope", default=None, help="New ## Scope text, or @path")
+    p_edit.add_argument("--plan", default=None, help="New ## Plan (Todo Tree) text, or @path")
+    p_edit.add_argument("--prove", default=None, help="New ## Prove text, or @path")
+
     p_claim = sub.add_parser("claim", help="Claim ownership of ticket")
     p_claim.add_argument("ref")
     p_claim.add_argument("agent")
@@ -3143,6 +3197,45 @@ def main():
         elif args.command == "move":
             res = api_move(args.ref, args.status, args.note, board, agent_id=args.agent, force=args.force)
             print(f"Moved {res['ref']}: {res['from']} -> {res['to']}")
+        elif args.command == "update":
+            proofs = {}
+            for item in args.proof:
+                node, sep, text = item.partition("=")
+                if not sep or not node.strip() or not text.strip():
+                    print(f"Error: --proof must be NODE=TEXT, got {item!r}", file=sys.stderr)
+                    sys.exit(2)
+                proofs[node.strip()] = text.strip()
+            files = [f.strip() for f in args.files.split(",") if f.strip()] or None
+            res = api_checkpoint(
+                args.ref,
+                checked_nodes=args.check or None,
+                files=files,
+                notes=args.notes,
+                board=board,
+                node_proofs=proofs or None,
+                skip_nodes=args.skip or None,
+                skip_reason=args.skip_reason,
+                uncheck_nodes=args.uncheck or None,
+            )
+            print(f"Checkpoint saved for {res['ref']}.")
+            if res.get("ready_nodes") is not None:
+                print(f"Ready next nodes: {', '.join(res['ready_nodes']) or 'none (all done/blocked)'}")
+        elif args.command == "edit":
+            def _text(value):
+                if value is None or not value.startswith("@"):
+                    return value
+                return read_ticket_text_file(value[1:], board)
+            try:
+                fields = {k: _text(getattr(args, k)) for k in ("outcome", "scope", "plan", "prove")
+                          if getattr(args, k) is not None}
+            except ValueError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(2)
+            if not fields:
+                print("Error: give at least one of --outcome, --scope, --plan, --prove", file=sys.stderr)
+                sys.exit(2)
+            res = api_ticket_edit(args.ref, board=board, **fields)
+            print(f"Edited {res.get('ref', args.ref)}: {', '.join(sorted(fields))}")
         elif args.command == "claim":
             res = api_claim(args.ref, args.agent, force=args.force, reason=args.reason, board=board)
             print(f"Claimed {res['ref']} for {res['owner']['agent']}")

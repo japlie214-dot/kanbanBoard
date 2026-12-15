@@ -348,7 +348,41 @@ def send_error(req_id: Any, code: int, message: str, data: Any = None):
     send_response(res)
 
 
+# Set per call by handle_tool_call for write tools: "board: <root>" is prefixed to their text (v571 T002),
+# so an agent always sees which board a write went to.
+_BOARD_BANNER: Optional[str] = None
+# Every call to a board tool names its board in the result (v571 T002, arbiter final_fixes): the first calls of a
+# session are reads, so a banner only on writes would show the board after the write. Reads that write
+# (project doc_config, board view=list, overview version nudges) are the reason there is no read table.
+BANNER_TOOLS = {"kanban_board", "kanban_view", "kanban_ticket", "kanban_move", "kanban_update", "kanban_doc",
+                "kanban_qa", "kanban_case", "kanban_project"}
+
+
+def gets_board_banner(name: str) -> bool:
+    return name in BANNER_TOOLS
+
+
+def server_board(board_root_arg: Optional[str]) -> Path:
+    """The board this server instance uses: --board-root when given, else the environment/default resolution."""
+    return Path(board_root_arg).resolve() if board_root_arg else kb.board_root()
+
+
+def _with_board_banner(text: str, banner: str) -> str:
+    """JSON results keep parsing: the board goes into a "board" key. Plain text gets it as a first line.
+    A JSON result that is not an object is returned unchanged: a prefix would break it (no write returns one)."""
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return f"{banner}\n{text}"
+    if isinstance(data, dict):
+        data.setdefault("board", banner.split(": ", 1)[1])
+        return json.dumps(data, indent=2)
+    return text
+
+
 def send_tool_result(req_id: Any, text: str, is_error: bool = False, extra_result: Optional[dict] = None):
+    if _BOARD_BANNER:
+        text = _with_board_banner(text, _BOARD_BANNER)
     result = {
         "content": [
             {
@@ -400,6 +434,8 @@ def _reviewer_note_hint(ref: str, findings: Any, board: Path) -> Optional[str]:
 
 
 def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str = "work"):
+    global _BOARD_BANNER
+    _BOARD_BANNER = f"board: {board}" if gets_board_banner(name) else None
     allowed = QA_TOOL_NAMES if mode == "qa" else WORK_TOOL_NAMES
     if name not in allowed:
         send_tool_result(
@@ -415,7 +451,7 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
     try:
         # Tool 1: kanban_board
         if name == "kanban_board":
-            view = args.get("view", "overview").lower()
+            view = (args.get("view") or "overview").lower()
             project = args.get("project")
             epic = args.get("epic")
             status = args.get("status")
@@ -491,9 +527,20 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
             elif view == "logs":
                 res = _handle_kanban_board_logs(board, args)
                 send_tool_result(req_id, json.dumps(res, indent=2))
-            else:
-                # Default: overview
+            elif view == "overview":
+                # Overview is paged by project so one call cannot return the whole board (epic v571 T001).
                 res = kb.api_overview(board, project, epic)
+                projects = res.get("projects") or []
+                page_size = min(max(int(args.get("page_size") or 25), 1), 100)
+                total_pages = max(1, -(-len(projects) // page_size))
+                page = min(max(int(args.get("page") or 1), 1), total_pages)
+                start = (page - 1) * page_size
+                res["projects"] = projects[start:start + page_size]
+                res["pagination"] = {
+                    "page": page, "page_size": page_size, "total_items": len(projects),
+                    "total_pages": total_pages, "has_prev": page > 1, "has_next": page < total_pages,
+                    "next_page": page + 1 if page < total_pages else None,
+                }
                 if mode != "qa":
                     for p_entry in res.get("projects") or []:
                         p_slug = p_entry.get("slug")
@@ -504,6 +551,10 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
                                 p_entry["version_nudge"] = nudge
                 text = json.dumps(res, indent=2)
                 send_tool_result(req_id, text)
+            else:
+                allowed = "overview, init, list, lint, logs, qa_metrics"
+                send_tool_result(req_id, f"Error: unknown view {view!r}. Allowed views: {allowed}.", is_error=True)
+                return
 
         # Tool 2: kanban_ticket
         elif name == "kanban_ticket":
@@ -1052,7 +1103,7 @@ def main():
     )
     args, unknown = parser.parse_known_args()
 
-    board = Path(args.board_root).resolve() if args.board_root else kb.board_root()
+    board = server_board(args.board_root)
     mode = args.mode
     server_name = f"{SERVER_NAME}-qa" if mode == "qa" else SERVER_NAME
 

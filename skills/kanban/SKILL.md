@@ -10,6 +10,14 @@ description: "Central Kanban workflow. Load when creating, claiming, updating, r
 4. **Verify**: move to `verify`, link discoveries or proof in a **Case** (`kanban_case`) when useful, and spawn `kb-qa` (keep default model). A ticket kb-qa parked as `blocked` with `arbiter_required: true` (round cap reached) goes to `kb-qa-arbiter` instead; do not unblock it yourself to retry kb-qa. After a kb-qa rejection, answer every blocking finding before moving back to verify: `kanban_update(finding_outcomes={"F1": {"outcome": "fixed"}, "F2": {"outcome": "disputed", "note": "why, with evidence"}})` (`wont_fix` also needs a note). Dispute only with evidence; a finding disputed again after kb-qa upheld it goes to the arbiter. After an arbiter `final_fixes` decision, fix exactly the listed findings, then verify again. `human_required: true` means a person decides.
 5. **Maintain**: retire obsolete tickets (`retire`; moves to `backlog`, auto-purges after 120d) and move cross-epic work with `rehome`.
 
+## Trying the board on a throwaway copy (v571 T002)
+
+The MCP tools use the board their server was started with, not one set per call. To practise or review on a scratch board, start a separate server on that board (`python mcp_server.py --board-root <scratch>/board`, or the equivalent in a project-level MCP config) and leave the live server alone. Every kanban board-tool result names the board it used (`board: <path>`, or a `board` key in JSON results), reads included, so check it before you write. Never point the live server at a scratch board by changing environment variables mid-session: the running server does not read them again.
+
+## Reading the board and the viewer (v571 T008)
+
+Board files are read through the kanban tools (`kanban_board` view=list or overview, `kanban_ticket` action=show, `kanban_doc` action=read), not through shell commands on `board/`: the shell guard blocks that on purpose and the tool results name the board they used. The viewer's approval endpoint is for people, and the guard blocks shell calls to it. To check whether the viewer is running, look at the port (`Get-NetTCPConnection` or `netstat`) instead of calling it.
+
 ## Board documents
 Three files carry what tickets cannot. Read them before planning; write them at these moments (the tools also remind you).
 
