@@ -52,6 +52,18 @@ def epic_complete_hint(project: str, epic: str) -> str:
             f"kanban_doc(action='edit', project='{project}', edits=[...]).")
 
 
+def verify_block(project_md: str) -> Optional[str]:
+    """The commands inside the first fenced block of the project's Verify section, or None."""
+    for m in _VERIFY_HEADING.finditer(project_md or ""):
+        rest = project_md[m.end():]
+        nxt = re.search(r"^#{1,4}\s", rest, re.M)
+        section = rest[: nxt.start()] if nxt else rest
+        fence = re.search(r"```[^\n]*\n(.*?)```", section, re.S)
+        if fence and fence.group(1).strip():
+            return fence.group(1).strip("\n")
+    return None
+
+
 def has_verify_commands(project_md: str) -> bool:
     """A 'Verify' / 'Testing' / 'Commands' heading whose section holds a command in code formatting."""
     for m in _VERIFY_HEADING.finditer(project_md or ""):

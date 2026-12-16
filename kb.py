@@ -852,6 +852,16 @@ def validate_todo_tree(
 # Section Content Verification (Anti-Laziness Gates 1 & 4)
 # ---------------------------------------------------------------------------
 
+# Scaffold text that must never survive into a Prove section (any line, any case).
+PROVE_PLACEHOLDER_PHRASES = (
+    "verify command goes here",
+    "replace this with the commands",
+    "add the commands that prove the change",
+    "exact commands and expected output",
+    "pytest tests/test_feature.py",
+)
+
+
 def check_required_sections(body: str, sections: set[str]) -> list[str]:
     """Return list of missing or placeholder sections with descriptive details."""
     missing = []
@@ -872,6 +882,14 @@ def check_required_sections(body: str, sections: set[str]) -> list[str]:
             missing.append(f"{s} (section is empty; expected content under '## {s}')")
             continue
         first_line = content.splitlines()[0].strip().lower()
+        # A '# comment' line inside a fence looks like a heading to the pattern above, so scan the whole Prove
+        # section up to the next '## ' heading instead of the truncated content.
+        prove_region = re.search(r'#{1,3}\s+Prove\b.*?(?=\n## |\Z)', body, re.S | re.I)
+        if s == "Prove" and prove_region and any(p in prove_region.group(0).lower() for p in PROVE_PLACEHOLDER_PHRASES):
+            bad = next((ln.strip() for ln in prove_region.group(0).splitlines()
+                        if any(p in ln.lower() for p in PROVE_PLACEHOLDER_PHRASES)), "")
+            missing.append(f"Prove (contains unedited placeholder text: {ascii(bad[:80])}; replace it with your own text)")
+            continue
         if any(first_line.startswith(prefix) for prefix in placeholder_exact_starts):
             quoted = content.splitlines()[0].strip()[:80]
             missing.append(f"{s} (contains unedited placeholder text: {ascii(quoted)}; replace it with your own text)")
@@ -1166,6 +1184,20 @@ def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: 
     if not plan_str.startswith("## Plan (Todo Tree)"):
         plan_str = f"## Plan (Todo Tree)\n{plan_str}"
 
+    # Prove starts from the project's own Verify commands when it has them, so no placeholder is left to edit.
+    verify_cmds = kb_doc_hints.verify_block(proj_md.read_text(encoding="utf-8")) if proj_md.exists() else None
+    if verify_cmds:
+        prove_section = f"## Prove\n```bash\n{verify_cmds}\n```\nExpected: the commands pass.\n"
+    else:
+        prove_section = (
+            "## Prove\n"
+            "Replace this with the commands that prove the change (see the Verify section of project.md):\n"
+            "```bash\n"
+            "# add the commands that prove the change\n"
+            "```\n"
+            "Expected: the commands pass.\n"
+        )
+
     template_body = (
         "\n## Outcome\n"
         "Describe the observable result from a user or system perspective after this ticket is complete. "
@@ -1177,12 +1209,7 @@ def api_create(ref: str, title: str, board: Path, pattern: str = "agile", plan: 
         "- Explicitly out of scope:\n"
         "  - `...`\n\n"
         f"{plan_str}\n\n"
-        "## Prove\n"
-        "Replace this with the commands that prove the change (see the Verify section of project.md):\n"
-        "```bash\n"
-        "# the project's verify command goes here\n"
-        "```\n"
-        "Expected: the commands pass.\n"
+        f"{prove_section}"
     )
 
     content = render_frontmatter(
@@ -1819,7 +1846,8 @@ def api_ticket_edit(
                 "Outcome": re.compile(r'(#{1,3}\s+Outcome\b\s*\n)(.*?)(?=\n#{1,3}\s+|\Z)', re.S | re.I),
                 "Scope": re.compile(r'(#{1,3}\s+Scope\b\s*\n)(.*?)(?=\n#{1,3}\s+|\Z)', re.S | re.I),
                 "Plan (Todo Tree)": re.compile(r'(#{1,3}\s+(?:Plan(?:\s*\(.*?\))?|Todo\s+Tree)\s*\n)(.*?)(?=\n#{1,3}\s+|\Z)', re.S | re.I),
-                "Prove": re.compile(r'(#{1,3}\s+Prove\b\s*\n)(.*?)(?=\n#{1,3}\s+|\Z)', re.S | re.I),
+                # Prove ends only at a level-2 heading: a '# comment' line inside its fence is not a heading (T010 stray line).
+                "Prove": re.compile(r'(#{1,3}\s+Prove\b\s*\n)(.*?)(?=\n##\s|\Z)', re.S | re.I),
             }
             replacements = {
                 "Outcome": outcome,
