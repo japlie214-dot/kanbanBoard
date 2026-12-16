@@ -33,23 +33,21 @@ AUDIT_LIST_BUDGET = 16 * 1024  # chars per edit list in the kanban_qa start payl
 ENTRY_BUDGET = 8 * 1024        # chars of snippets per log entry; leaves room under the list budget
 TICKET_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*/T\d{3,}$")
 
+NOTES_HEADING = "## QA notes"
+
 TEMPLATE = """---
 max_rounds: 3
 ---
 # QA notebook for this board
 
-kb-qa reads this file at the start of every audit. Workers and kb-qa both edit it with
-`kanban_doc(action="edit", name="qa", ticket=..., reason=..., edits=[...])`.
+kb-qa reads this file at the start of every audit. Only standing House rules live here; they are
+edited with `kanban_doc(action="edit", name="qa", ticket=..., reason=..., edits=[...])`.
+Builder and Reviewer notes live in each epic's epic.md under `## QA notes`, and kb-qa reads only
+the notes of the epic it audits.
 
 # House rules
 Standards every ticket on this board must meet. Removing or weakening one in the ticket under
 review is a P1 finding ("changed the bar to pass").
-
-# Builder notes
-Intent, style and deliberate trade-offs, so reviewers stop flagging them. Say which project or area.
-
-# Reviewer notes
-Problems kb-qa keeps seeing, so the next builder avoids them.
 """
 
 
@@ -85,6 +83,27 @@ def read(board: Path) -> dict[str, Any]:
     else:
         out["text"] = text
         out["truncated"] = False
+    return out
+
+
+def epic_notes(board: Path, project: str, epic: str) -> dict[str, Any]:
+    """Builder and Reviewer notes of one epic: the `## QA notes` section of its epic.md (text capped like QA.md).
+
+    Notes explain intent and trade-offs; they never set standards, so they are not pinned. House rules win.
+    """
+    p = Path(board) / project / epic / "epic.md"
+    if not p.is_file():
+        return {"path": str(p), "exists": False, "text": "", "truncated": False}
+    lines = p.read_text(encoding="utf-8").splitlines()
+    try:
+        start = lines.index(NOTES_HEADING) + 1
+    except ValueError:
+        return {"path": str(p), "exists": False, "text": "", "truncated": False}
+    end = next((i for i in range(start, len(lines)) if re.match(r"#{1,2}\s", lines[i])), len(lines))
+    text = "\n".join(lines[start:end]).strip()
+    out: dict[str, Any] = {"path": str(p), "exists": True, "text": text, "truncated": len(text) > MAX_INJECT_CHARS}
+    if out["truncated"]:
+        out["text"] = text[:MAX_INJECT_CHARS] + f"\n\n[... truncated: QA notes are {len(text)} chars ...]\n"
     return out
 
 

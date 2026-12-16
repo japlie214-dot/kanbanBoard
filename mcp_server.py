@@ -427,8 +427,9 @@ def _reviewer_note_hint(ref: str, findings: Any, board: Path) -> Optional[str]:
             return None
         project = ref.split("/", 1)[0]
         counts = kb_qa_metrics.compute(board, project=project)["totals"].get("reject_categories") or {}
-        qa = kb_qa_rules.read(board)
-        return kb_doc_hints.reviewer_note_hint(project, counts, cats, qa.get("text") or "")
+        epic = ref.split("/")[1]
+        notes = kb_qa_rules.epic_notes(board, project, epic)
+        return kb_doc_hints.reviewer_note_hint(project, epic, counts, cats, notes.get("text") or "")
     except Exception:  # a hint must never break the verdict response
         return None
 
@@ -683,7 +684,7 @@ def handle_tool_call(req_id: Any, name: str, args: dict, board: Path, mode: str 
             if res.get("history_warning"):
                 text += f"\nWARNING: {res['history_warning']}"
             if res.get("to") == "verify":
-                text += "\n" + kb_doc_hints.builder_note_hint(res["ref"], kb_qa_rules.qa_path(board).is_file())
+                text += "\n" + kb_doc_hints.builder_note_hint(res["ref"])
             send_tool_result(req_id, text)
 
         # Tool 4: kanban_update

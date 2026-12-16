@@ -2162,6 +2162,13 @@ def api_qa_start(ref: str, board: Path, arbiter: bool = False) -> dict:
                 "really fixed; a 'wont_fix' on a P0/P1 stays blocking unless its reason convinces you."
             ) if disputed else "Check that 'fixed' findings are really fixed and weigh each 'wont_fix' reason.",
         }
+    notes = kb_qa_rules.epic_notes(board, *fref.split("/")[:2])  # this epic's notes only, never other epics'
+    if notes["text"]:
+        out["epic_notes"] = {
+            "path": notes["path"], "truncated": notes["truncated"], "text": notes["text"],
+            "instruction": ("Builder and Reviewer notes for this epic: intent, deliberate trade-offs and patterns to avoid. "
+                            "They do not set standards; qa_rules (House rules) win over them."),
+        }
     out.update({
         "ref": fref,
         "path": str(path),

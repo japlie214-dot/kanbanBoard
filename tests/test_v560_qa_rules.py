@@ -62,7 +62,7 @@ class QaRulesDocTests(unittest.TestCase):
     def test_edit_is_attributed_and_logged(self):
         self._create()
         res = kb.api_doc("edit", None, None, "qa", "", self.board, ticket=REF, reason="note our retry policy",
-                         edits=[{"old_str": "# Builder notes\n", "new_str": "# Builder notes\n- kb_fs retries locks for 1.5 s on purpose.\n"}],
+                         edits=[{"old_str": "# House rules\n", "new_str": "# House rules\n- kb_fs retries locks for 1.5 s on purpose.\n"}],
                          actor="worker-7")
         self.assertEqual(res["edits"], 1)
         log = qr.history(self.board)
@@ -141,7 +141,7 @@ class QaRulesDocTests(unittest.TestCase):
         def add(i):
             try:
                 kb.api_doc("edit", None, None, "qa", "", self.board, ticket=REF, reason=f"note number {i:02d}",
-                           edits=[{"old_str": "# Reviewer notes\n", "new_str": f"# Reviewer notes\n- note {i:02d}\n"}])
+                           edits=[{"old_str": "# House rules\n", "new_str": f"# House rules\n- note {i:02d}\n"}])
             except Exception as e:  # pragma: no cover - reported below
                 errors.append(e)
 
@@ -174,7 +174,7 @@ class QaRulesDocTests(unittest.TestCase):
     def test_pluto_ticket_must_be_live_and_actor_not_reserved(self):
         """C196 F2: made-up refs and a 'kb-qa' actor were accepted."""
         self._create()
-        edit = [{"old_str": "# Builder notes\n", "new_str": "# Builder notes\n- x\n"}]
+        edit = [{"old_str": "# House rules\n", "new_str": "# House rules\n- x\n"}]
         with self.assertRaises(ValueError):
             kb.api_doc("edit", None, None, "qa", "", self.board, ticket="p/e/T999", reason="ticket does not exist", edits=edit)
         kb.api_create("demo/core/T002", "Not started", self.board)
@@ -193,10 +193,10 @@ class QaRulesDocTests(unittest.TestCase):
         """C196 F3: 20 x 60 KB edits produced a 2.4 MB start payload."""
         self._create()
         big = "x" * 30000
-        prev = "# Reviewer notes\n"
+        prev = "# House rules\n"
         for i in range(10):
             old = prev  # replace the previous big note so the file stays under the 64 KB cap
-            new = f"# Reviewer notes\nBIG{i}{big}\n"
+            new = f"# House rules\nBIG{i}{big}\n"
             kb.api_doc("edit", None, None, "qa", "", self.board, ticket=REF, reason=f"large note {i}",
                        edits=[{"old_str": old, "new_str": new}])
             prev = new
@@ -212,7 +212,7 @@ class QaRulesDocTests(unittest.TestCase):
     def test_single_entry_with_many_replacements_stays_in_budget(self):
         """C197 F3: one edit() with 30 pairs gave a 25,816-char list against the 16 KB budget."""
         body = "".join(f"- slot {i:02d} {'z' * 600}\n" for i in range(30))
-        self._create("# Reviewer notes\n" + body)
+        self._create("# House rules\n" + body)
         pairs = [{"old_str": f"- slot {i:02d} ", "new_str": f"- slot {i:02d} {'w' * 1000} "} for i in range(30)]
         kb.api_doc("edit", None, None, "qa", "", self.board, ticket=REF, reason="thirty replacements in one call", edits=pairs)
         view = qr.edits_for_audit(self.board, REF, None)
@@ -225,7 +225,7 @@ class QaRulesDocTests(unittest.TestCase):
     def test_pluto_overlong_reason_refused_and_capped_in_view(self):
         """C198 F1: a 40,000-char reason made one 40,357-char audit entry."""
         self._create()
-        edit = [{"old_str": "# Builder notes\n", "new_str": "# Builder notes\n- x\n"}]
+        edit = [{"old_str": "# House rules\n", "new_str": "# House rules\n- x\n"}]
         with self.assertRaises(ValueError):
             kb.api_doc("edit", None, None, "qa", "", self.board, ticket=REF, reason="r" * 40000, edits=edit)
         # A log line that bypassed the API (hand-edited or older code) is still capped in the view.
@@ -271,7 +271,7 @@ class QaRulesAuditTests(unittest.TestCase):
         kb.api_doc("write", None, None, "qa", "", self.board, ticket="demo/core/T999", reason="seed by another ticket")
         kb.api_move(self.ref, "build", "start", self.board, agent_id="worker")
         kb.api_doc("edit", None, None, "qa", "", self.board, ticket=self.ref, reason="relax the dialog rule",
-                   edits=[{"old_str": "# Reviewer notes\n", "new_str": "# Reviewer notes\n- dialogs are fine in tests\n"}])
+                   edits=[{"old_str": "# House rules\n", "new_str": "# House rules\n- dialogs are fine in tests\n"}])
         kb.api_checkpoint(self.ref, checked_nodes=["A1", "A2"], node_proofs={"A1": "ran one", "A2": "ran two"},
                           files=["src/app.py"], board=self.board)
         kb.api_move(self.ref, "verify", "ready", self.board)
@@ -309,7 +309,7 @@ class QaRulesAuditTests(unittest.TestCase):
         """C196 F4: an edit between start and approve passed if the new hash was cited."""
         qa = kb.api_qa_start(self.ref, self.board)
         kb.api_doc("edit", None, None, "qa", "", self.board, ticket=self.ref, reason="sneak in mid audit",
-                   edits=[{"old_str": "# Builder notes\n", "new_str": "# Builder notes\n- mid-audit change\n"}])
+                   edits=[{"old_str": "# House rules\n", "new_str": "# House rules\n- mid-audit change\n"}])
         new_sha = qr.read(self.board)["sha256"][:12]
         with self.assertRaises(ValueError) as cm:
             kb.api_qa_approve(self.ref, qa["qa_nonce"], self._ev(f"QA.md sha256:{new_sha}\n"), "ok", self.board, findings=[])

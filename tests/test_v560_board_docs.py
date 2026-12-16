@@ -43,11 +43,11 @@ class HintUnitTests(unittest.TestCase):
             "Ship the cart."))
 
     def test_reviewer_note_hint_threshold_and_suppression(self):
-        self.assertIsNone(dh.reviewer_note_hint("demo", {"test-fidelity": 2}, ["test-fidelity"], ""))
-        self.assertIn("test-fidelity x3", dh.reviewer_note_hint("demo", {"test-fidelity": 3}, ["test-fidelity"], ""))
-        self.assertIsNone(dh.reviewer_note_hint("demo", {"unstructured": 9}, ["unstructured"], ""))
-        noted = "# House rules\n# Reviewer notes\n- test-fidelity: pin a golden fixture\n"
-        self.assertIsNone(dh.reviewer_note_hint("demo", {"test-fidelity": 5}, ["test-fidelity"], noted))
+        self.assertIsNone(dh.reviewer_note_hint("demo", "core", {"test-fidelity": 2}, ["test-fidelity"], ""))
+        self.assertIn("test-fidelity x3", dh.reviewer_note_hint("demo", "core", {"test-fidelity": 3}, ["test-fidelity"], ""))
+        self.assertIsNone(dh.reviewer_note_hint("demo", "core", {"unstructured": 9}, ["unstructured"], ""))
+        noted = "- test-fidelity: pin a golden fixture\n"
+        self.assertIsNone(dh.reviewer_note_hint("demo", "core", {"test-fidelity": 5}, ["test-fidelity"], noted))
 
 
 class HintFlowTests(unittest.TestCase):
@@ -89,7 +89,8 @@ class HintFlowTests(unittest.TestCase):
         text, err = self._call("kanban_move", {"ref": ref, "status": "verify"})
         self.assertFalse(err, text)
         self.assertIn("Builder note", text)
-        self.assertIn("action='write', name='qa'", text)  # no QA.md yet: create it
+        self.assertIn("project='demo', epic='core'", text)  # notes go to this epic's epic.md
+        self.assertNotIn("name='qa'", text)  # QA.md holds House rules only
         ref2 = kb.api_create("demo/core/T002", "Other", self.board)["ref"]
         kb.api_ticket_edit(ref2, board=self.board, outcome="Observable outcome for the test.", scope="- src/app.py",
                            plan="- [ ] A1 [START] Step one\n- [ ] A2 [after:A1] [ACCEPTANCE:MANDATORY] Final step\n",

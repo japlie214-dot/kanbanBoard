@@ -2,8 +2,8 @@
 
 Agents rarely load a skill at the moment a board document should change, so the tools say it at that
 moment instead, and lint catches what was skipped:
-  move to verify      -> Builder note in QA.md (deliberate trade-offs, so kb-qa does not flag them)
-  repeated rejection  -> Reviewer note in QA.md (same category rejected 3+ times in a project)
+  move to verify      -> Builder note in the epic's `## QA notes` (deliberate trade-offs, so kb-qa does not flag them)
+  repeated rejection  -> Reviewer note in the epic's `## QA notes` (same category rejected 3+ times in a project)
   epic_complete       -> update project.md (feature index, gotchas)
   lint                -> project.md without verify commands; completed epic whose epic.md is only its summary
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 REVIEWER_NOTE_AT = 3
+NOTES_HEADING = "## QA notes"
 _VERIFY_HEADING = re.compile(
     r"^#{1,4}\s*(?:verify|verification|testing|tests?|commands|prove|checks?"
     r"|(?:how to|running|run(?:ning)? the) (?:verify|tests?|checks?)"
@@ -21,28 +22,28 @@ _VERIFY_HEADING = re.compile(
     re.I | re.M)
 
 
-def builder_note_hint(ref: str, qa_md_exists: bool) -> str:
-    if qa_md_exists:
-        call = (f"kanban_doc(action='edit', name='qa', ticket='{ref}', reason='...', "
-                "edits=[{old_str: '# Builder notes\\n', new_str: '# Builder notes\\n- <project/area>: <choice and why>\\n'}])")
-    else:
-        call = f"kanban_doc(action='write', name='qa', ticket='{ref}', reason='...') to create the board QA.md, then edit it"
-    return ("Deliberate trade-off or style choice in this change that a reviewer might flag? "
-            f"Record it as a Builder note so kb-qa reads it first: {call}.")
+def _notes_call(project: str, epic: str, prefix: str) -> str:
+    return (f"kanban_doc(action='edit', project='{project}', epic='{epic}', edits=[{{old_str: '{NOTES_HEADING}\\n', "
+            f"new_str: '{NOTES_HEADING}\\n- {prefix}<area>: <choice or pattern, and why>\\n'}}]) "
+            f"(if epic.md has no '{NOTES_HEADING}' section yet, first add it at the end of the file)")
 
 
-def reviewer_note_hint(project: str, category_counts: dict, categories: Iterable[str], qa_text: str) -> Optional[str]:
-    """kb-qa keeps rejecting the same kind of problem in this project: write it down once for every builder."""
-    reviewer = qa_text.split("# Reviewer notes", 1)[1] if "# Reviewer notes" in qa_text else ""
+def builder_note_hint(ref: str) -> str:
+    project, epic = ref.split("/")[:2]
+    return ("Deliberate trade-off or style choice in this change that a reviewer might flag? Record it as a "
+            f"Builder note in this epic's QA notes so kb-qa reads it first: {_notes_call(project, epic, '')}.")
+
+
+def reviewer_note_hint(project: str, epic: str, category_counts: dict, categories: Iterable[str], notes_text: str) -> Optional[str]:
+    """kb-qa keeps rejecting the same kind of problem in this epic: write it down once for every builder."""
     repeated = sorted(c for c in set(categories)
                       if c and c != "unstructured" and category_counts.get(c, 0) >= REVIEWER_NOTE_AT
-                      and c.lower() not in reviewer.lower())
+                      and c.lower() not in (notes_text or "").lower())
     if not repeated:
         return None
     counts = ", ".join(f"{c} x{category_counts[c]}" for c in repeated)
-    return (f"Project '{project}' keeps failing QA on the same kind of problem ({counts}). Add a Reviewer note naming "
-            "the pattern and how to avoid it: kanban_doc(action='edit', name='qa', ticket=<this ref>, reason='...', "
-            "edits=[{old_str: '# Reviewer notes\\n', new_str: '# Reviewer notes\\n- <category>: <pattern to avoid>\\n'}]).")
+    return (f"Project '{project}' keeps failing QA on the same kind of problem ({counts}). Add a Reviewer note to "
+            f"epic '{epic}' naming the pattern and how to avoid it: {_notes_call(project, epic, 'Reviewer: ')}.")
 
 
 def epic_complete_hint(project: str, epic: str) -> str:
