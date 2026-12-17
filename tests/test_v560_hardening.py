@@ -103,8 +103,9 @@ class GuardSegmentTests(unittest.TestCase):
                          ("node -e \"require('fs').readdirSync(require('path').parse(process.cwd()).root, {recursive:true})\"", REPO),
                          ("Get-ChildItem ([Environment]::GetFolderPath('UserProfile')) -Recurse", REPO)):
             for tool in ("Bash", "PowerShell"):
-                ok, _ = shell(cmd, tool, cwd)
-                self.assertFalse(ok, f"{tool}: {cmd}")
+                with self.subTest(tool=tool, cmd=cmd):
+                    ok, _ = shell(cmd, tool, cwd)
+                    self.assertFalse(ok, f"{tool}: {cmd}")
 
 
 class LintHintTests(unittest.TestCase):

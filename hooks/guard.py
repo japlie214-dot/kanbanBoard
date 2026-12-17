@@ -93,7 +93,8 @@ SECRET_FILE_NAMES = (".qa_passkey", ".qa_secret", ".qa_passkey_arbiter")
 # Tools that walk directories, and flags that make other tools do so.
 _RECURSIVE_RE = re.compile(
     r"(?:^|[\s;&|(])(?:rg|find|tree|fd|du|robocopy|xcopy|tar|7z|7za|compress-archive)(?:\.exe)?(?=\s|$)"
-    r"|\bAllDirectories\b|\s-[A-Za-z]*[rR][A-Za-z]*(?=\s|$)"
+    r"|\bAllDirectories\b|\s-(?!(?:force|filter|first|raw|property|pattern|format|header|headers|repeat)(?![A-Za-z]))"
+    r"(?=[A-Za-z]{1,8}(?![A-Za-z]))[A-Za-z]*[rR][A-Za-z]*(?=\s|$)"
     # '**' is recursive as a path glob ('**/x', 'x/**'), not as Python/JS unpacking ('{**d}', 'f(**kw)', 'a ** 2').
     r"|\s--recursive\b|\s-recurse\b|\s/s(?=\s|$)|(?:^|[\s'\"=:])\*\*(?=[\\/'\"])|[\\/]\*\*", re.I)
 _BARE_ROOT_RE = re.compile(r"(?:^|[\s(|;&,])['\"]?[\\/]+['\"]?(?=$|[\s;|&),])")
@@ -143,11 +144,15 @@ def _expand_env(s: str) -> str:
                   lambda _m: os.path.expanduser("~").replace("\\", "/"), s)
 
 
-def _command_variants(cmd: str) -> list[str]:
+def _dequote(s: str) -> str:
+    return re.sub(r"['\"()]", "", s)
+
+
+def _command_variants(cmd: str, dequote: bool = True) -> list[str]:
     """The command as written plus de-obfuscated forms: PowerShell backtick escapes and string
     concatenation removed, env vars and ~ expanded, -EncodedCommand payloads decoded."""
     out = [cmd]
-    flat = cmd.replace("`", "")
+    flat = re.sub(r"[`\\]\r?\n", " ", cmd).replace("`", "")  # a continued line is one line
     flat = re.sub(r"['\"]\s*\+\s*['\"]", "", flat)  # 'kanban'+'Board' -> kanbanBoard
     flat = flat.replace('\\"', '"').replace("\\'", "'")  # python -c "...expanduser(\"~\")..." (C223 F2)
     home = os.path.expanduser("~").replace("\\", "/")
@@ -160,7 +165,8 @@ def _command_variants(cmd: str) -> list[str]:
         flat = _ROOT_CALL_RE.sub(" / ", flat)
     flat = _expand_env(flat)
     out.append(flat)
-    out.append(re.sub(r"['\"()]", "", flat))
+    if dequote:
+        out.append(_dequote(flat))
     for m in _ENC_RE.finditer(" " + cmd):
         try:
             import base64
@@ -317,6 +323,101 @@ def _strip_stored_text(cmd: str) -> str:
         cmd = out
 
 
+# Recursion is judged per pipeline (v5.7.4): a '-r' in one command says nothing about a '/' in another.
+_SHELL_WORD_RE = re.compile(r"(?:^|[\s|(/\\])(?:bash|sh|zsh|pwsh|powershell|source|eval|xargs)(?:\.exe)?(?=\s|$)", re.I)
+_CODE_WORD_RE = re.compile(r"(?:^|[\s|(/\\])(?:python[0-9.]*|py|node|deno|bun|ruby|perl)(?:\.exe)?(?=\s|$)", re.I)
+_SPAWN_RE = re.compile(r"\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*)\b|\bchild_process\b|\bexec(?:File)?Sync\b|\bsystem\s*\(", re.I)
+_HEREDOC_OPEN_RE = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_]\w*)\1")
+_ASSIGN_RE = re.compile(r"^\s*(?:export\s+)?\$?([A-Za-z_]\w*)\s*=\s*(\"[^\"$`]*\"|'[^']*'|[^\s;|&$`()'\"]+)\s*$")
+# A walk whose target is unknown: a path that starts with a variable, or a command substitution.
+_UNKNOWN_RE = re.compile(r"(?:^|[\s=])['\"]?[\\/]*\$(?!_\.)[A-Za-z_{(@*0-9]|\$\(|`(?=[^`\n]*`)")
+
+
+def _split_pipelines(text: str) -> "list[tuple[str, list[tuple[str, bool]]]]":
+    """Split at ; && || & and newlines outside quotes. Each item is (pipeline, [(heredoc body, quoted)]).
+    An unbalanced quote keeps the rest in one piece, which is the stricter reading."""
+    out, buf, bodies, pending = [], [], [], []
+    quote, i, n = "", 0, len(text)
+
+    def flush():
+        if "".join(buf).strip() or bodies:
+            out.append(("".join(buf), list(bodies)))
+        buf.clear()
+        bodies.clear()
+
+    while i < n:
+        c = text[i]
+        if quote:
+            if c == "\\" and quote == '"':
+                buf.append(text[i:i + 2])
+                i += 2
+                continue
+            quote = "" if c == quote else quote
+        elif c == "\\":
+            buf.append(text[i:i + 2])
+            i += 2
+            continue
+        elif c in "'\"":
+            quote = c
+        elif text.startswith("<<", i) and _HEREDOC_OPEN_RE.match(text, i):
+            m = _HEREDOC_OPEN_RE.match(text, i)
+            pending.append((m.group(2), bool(m.group(1))))
+            buf.append(m.group(0))
+            i = m.end()
+            continue
+        elif c == "\n" and pending:
+            i += 1
+            for delim, quoted in pending:
+                end = re.compile(r"^[ \t]*" + delim + r"[ \t]*\r?$", re.M).search(text, i)
+                bodies.append((text[i:end.start() if end else n], quoted))
+                i = end.end() + 1 if end else n
+            pending.clear()
+            flush()
+            continue
+        elif c in ";\n" or (c == "&" and text[i - 1:i] != ">" and text[i + 1:i + 2] != ">") or text.startswith("||", i):
+            flush()
+            i += 2 if text[i:i + 2] in ("||", "&&") else 1
+            continue
+        buf.append(c)
+        i += 1
+    flush()
+    return out
+
+
+def _pipeline_walks(text: str) -> "list[tuple[str, bool]]":
+    """(part, is it a recursive walk) for every pipeline and heredoc body in the command."""
+    out, env = [], {}
+
+    def add(part: str, bodies) -> None:
+        for name, value in env.items():
+            part = re.sub(r"\$\{" + name + r"\}|\$" + name + r"(?!\w)", lambda _m: value, part)
+        assigned = _ASSIGN_RE.match(part)
+        if assigned:
+            env[assigned.group(1)] = assigned.group(2).strip("'\"")
+        shell = bool(_SHELL_WORD_RE.search(part))
+        code = not shell and bool(_CODE_WORD_RE.search(part))
+        inline = code and bool(_INLINE_CODE_RE.search(part))
+        walks = bool(_CODE_WALK_RE.search(part))
+        if not inline or _SPAWN_RE.search(part):
+            walks = walks or bool(_RECURSIVE_RE.search(part))
+        out.append((part, walks))
+        for body, quoted in bodies:
+            if shell or (not quoted and _UNKNOWN_RE.search(body)):
+                for sub_part, sub_bodies in _split_pipelines(body):
+                    add(sub_part, sub_bodies)
+            elif code:
+                out.append((body, bool(_CODE_WALK_RE.search(body) or (_SPAWN_RE.search(body) and _RECURSIVE_RE.search(body)))))
+            else:
+                out.append((body, False))  # stored or piped text: only direct paths matter
+
+    for part, bodies in _split_pipelines(text):
+        add(part, bodies)
+    # A walk fed by something we cannot follow (a variable, a group, a loop) is judged on the whole command.
+    if any(walks and (_UNKNOWN_RE.search(part) or re.match(r"\s*(?:\||\}|\)|done\b)", part)) for part, walks in out):
+        out = [(text, True)]
+    return out + [(_dequote(part), walks) for part, walks in out]
+
+
 def check_command(cmd: str, cwd: str | None = None) -> str | None:
     if not cmd:
         return None
@@ -328,54 +429,52 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
                 return reason
         if extra and extra in variant.replace("\\", "/").lower():
             return "Direct shell access to KANBAN_BOARD_ROOT is forbidden; use Kanban MCP tools."
-    for variant in _command_variants(_strip_stored_text(cmd)):
-        # Recursion is judged on the whole command: pipes, xargs and quotes can join a recursive tool in one
-        # place to a root named in another (C219 F1-F3).
-        recursive = bool(_RECURSIVE_RE.search(variant) or _CODE_WALK_RE.search(variant))
+    for variant in _command_variants(_strip_stored_text(cmd), dequote=False):
         writes = bool(_WRITE_RE.search(variant))
         # Relative paths and cd: resolve against the working dir and every directory the command changes to.
         bases = [cwd]
         for m in _CD_RE.finditer(variant):
             bases.append(_resolve(_expand_env(m.group(2).strip()), cwd))
-        tokens = _path_tokens(variant)
-        # A glob ('-g *.md', '-Filter *.md') filters files; it is not a search root.
-        roots = [t for t in tokens[1:] if _looks_like_path(t) and not t.startswith("-") and not any(ch in t for ch in "*?[{")]
-        if recursive and not roots and any(_reaches_secret_dir(b, True) for b in bases):
-            # e.g. 'rg QA_PASSKEY' run from the home folder walks the working dir.
-            return "A recursive search from here reaches the QA secret folder; run it on a narrower path."
-        # A bare '/' or '\' is the drive root only when written as its own word ('grep -r x /'); a '/' left over
-        # from splitting a sed expression or a quoted string is not a root.
-        bare_root_word = bool(_BARE_ROOT_RE.search(variant))
-        for tok in tokens:
-            if _DRIVE_RE.match(tok):  # 'C:' / 'C:\' (C220 F7): the drive root
-                tok = tok[:2] + "/"
-            elif not _looks_like_path(tok) or tok.startswith("\\."):  # '\.qa_x' is a regex escape, not a path
-                continue
-            if re.fullmatch(r"[\\/]+", tok):  # '/', '//', '\\' (C220 F6, F7)
-                if not bare_root_word:
+        for part, recursive in _pipeline_walks(variant):
+            tokens = _path_tokens(part)
+            # A glob ('-g *.md', '-Filter *.md') filters files; it is not a search root.
+            roots = [t for t in tokens[1:] if _looks_like_path(t) and not t.startswith("-") and not any(ch in t for ch in "*?[{")]
+            if recursive and not roots and any(_reaches_secret_dir(b, True) for b in bases):
+                # e.g. 'rg QA_PASSKEY' run from the home folder walks the working dir.
+                return "A recursive search from here reaches the QA secret folder; run it on a narrower path."
+            # A bare '/' or '\' is the drive root only when written as its own word ('grep -r x /'); a '/' left over
+            # from splitting a sed expression or a quoted string is not a root.
+            bare_root_word = bool(_BARE_ROOT_RE.search(part))
+            for tok in tokens:
+                if _DRIVE_RE.match(tok):  # 'C:' / 'C:\' (C220 F7): the drive root
+                    tok = tok[:2] + "/"
+                elif not _looks_like_path(tok) or tok.startswith("\\."):  # '\.qa_x' is a regex escape, not a path
                     continue
-                tok = "/"
-            for base in bases:
-                r = _resolve(tok, base)
-                # A wildcard below a folder ('/*', '~/*', '~\*') walks that folder when the command recurses.
-                if recursive and any(ch in r for ch in "*?["):
-                    prefix = re.split(r"[*?\[]", r, maxsplit=1)[0].rsplit("/", 1)[0] or "/"
-                    if re.fullmatch(r"[A-Za-z]:", prefix):
-                        prefix += "/"
-                    if _reaches_secret_dir(_resolve(prefix, base), True):
-                        return f"'{tok}' expands below a folder that holds the QA secrets, and the command recurses; narrow the path."
-                if _is_board_path(r):
-                    return f"Shell access to the Kanban board '{tok}' (resolves to {r}) is forbidden; use Kanban MCP tools."
-                if _is_secret_path(r):
-                    return f"Shell access to a QA secret or the kb-qa agent file '{tok}' is forbidden."
-                if re.search(r"(?:^|/)templates/kb-qa(?:-arbiter)?\.md$", r, re.I) and writes:
-                    return "Modifying the QA agent templates via shell is forbidden; a human edits them."
-                if _wildcard_hits_secret(r):
-                    return f"Wildcard '{tok}' can match a QA secret or kb-qa.md; name the files you need instead."
-                if _dynamic_name_in_secret_dir(r):
-                    return f"'{tok}' builds a file name inside the QA secret folder at run time; name a literal file instead."
-                if _reaches_secret_dir(r, recursive):
-                    return f"'{tok}' reaches the QA secret folder (directory read or recursive search); narrow the path."
+                if re.fullmatch(r"[\\/]+", tok):  # '/', '//', '\\' (C220 F6, F7)
+                    if not bare_root_word:
+                        continue
+                    tok = "/"
+                for base in bases:
+                    r = _resolve(tok, base)
+                    # A wildcard below a folder ('/*', '~/*', '~\*') walks that folder when the command recurses.
+                    if recursive and any(ch in r for ch in "*?["):
+                        prefix = re.split(r"[*?\[]", r, maxsplit=1)[0].rsplit("/", 1)[0] or "/"
+                        if re.fullmatch(r"[A-Za-z]:", prefix):
+                            prefix += "/"
+                        if _reaches_secret_dir(_resolve(prefix, base), True):
+                            return f"'{tok}' expands below a folder that holds the QA secrets, and the command recurses; narrow the path."
+                    if _is_board_path(r):
+                        return f"Shell access to the Kanban board '{tok}' (resolves to {r}) is forbidden; use Kanban MCP tools."
+                    if _is_secret_path(r):
+                        return f"Shell access to a QA secret or the kb-qa agent file '{tok}' is forbidden."
+                    if re.search(r"(?:^|/)templates/kb-qa(?:-arbiter)?\.md$", r, re.I) and writes:
+                        return "Modifying the QA agent templates via shell is forbidden; a human edits them."
+                    if _wildcard_hits_secret(r):
+                        return f"Wildcard '{tok}' can match a QA secret or kb-qa.md; name the files you need instead."
+                    if _dynamic_name_in_secret_dir(r):
+                        return f"'{tok}' builds a file name inside the QA secret folder at run time; name a literal file instead."
+                    if _reaches_secret_dir(r, recursive):
+                        return f"'{tok}' reaches the QA secret folder (directory read or recursive search); narrow the path."
     return None
 
 
