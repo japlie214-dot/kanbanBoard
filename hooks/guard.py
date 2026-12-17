@@ -489,4 +489,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # A guard bug must still deny the call (exit 2). A timeout does not block: the
+    # hook has no onFailure, so a stalled machine cannot lock the agent out.
+    try:
+        main()
+    except Exception as exc:
+        sys.stderr.write(f"BLOCKED: kanban guard crashed ({type(exc).__name__}: {exc})\n")
+        sys.exit(2)
