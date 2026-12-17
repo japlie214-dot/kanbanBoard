@@ -287,6 +287,36 @@ def _reaches_secret_dir(r: str, recursive: bool) -> bool:
     return False
 
 
+# Text a command only stores, never opens or runs (v5.7.3). The heredoc's opening line must be the whole
+# command on that line, so a pipe to a shell or a following command keeps the body in the path check.
+_DATA_HEREDOC_RE = re.compile(
+    r"^(?P<open>[ \t]*(?:"
+    r"cat[ \t]*>>?[ \t]*[^\s;&|<>`()]+[ \t]*<<[ \t]*'(?P<d1>\w+)'"
+    r"|cat[ \t]*<<[ \t]*'(?P<d2>\w+)'[ \t]*>>?[ \t]*[^\s;&|<>`()]+"
+    r"|git[ \t]+(?:commit|tag)\b[^;&|<>`()$\n]*[ \t]-F[ \t]+-[ \t]*<<[ \t]*'(?P<d3>\w+)'"
+    r"|(?:git|gh)[ \t][^;&|<>`()$\n]*[ \t](?:-m|--message|--body|--notes)[ \t]+\"\$\(cat[ \t]*<<[ \t]*'(?P<d4>\w+)'"
+    r")[ \t]*\r?\n)(?P<body>(?:.*\n)*?)(?P<close>(?:(?P=d1)|(?P=d2)|(?P=d3)|(?P=d4))[ \t]*\r?$)", re.M)
+_MESSAGE_ARG_RE = re.compile(
+    r"(?P<head>(?:^|[;&|\n])[ \t]*(?:git[ \t]+(?:commit|tag)|gh[ \t]+(?:pr|release|issue)[ \t]+\w+)\b"
+    r"(?:[^;&|\n'\"]|'[^'\n]*'|\"[^\"$`\\\n]*\")*?[ \t](?:-m|--message|--body|--notes|--title)[ \t=]+)"
+    r"(?:'[^']+'|\"[^\"$`\\]+\")")
+
+
+def _strip_stored_text(cmd: str) -> str:
+    """The command without commit/PR messages and file-writing heredoc bodies, for the path check only."""
+    def drop(m: "re.Match[str]", kept: str) -> str:
+        before = m.string[:m.start()]
+        # Inside an open quote this is not really a command, so keep every character.
+        return m.group(0) if before.count("'") % 2 or before.count('"') % 2 else kept
+
+    cmd = _DATA_HEREDOC_RE.sub(lambda m: drop(m, m.group("open") + m.group("close")), cmd)
+    while True:
+        out = _MESSAGE_ARG_RE.sub(lambda m: drop(m, m.group("head") + "''"), cmd)
+        if out == cmd:
+            return out
+        cmd = out
+
+
 def check_command(cmd: str, cwd: str | None = None) -> str | None:
     if not cmd:
         return None
@@ -298,6 +328,7 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
                 return reason
         if extra and extra in variant.replace("\\", "/").lower():
             return "Direct shell access to KANBAN_BOARD_ROOT is forbidden; use Kanban MCP tools."
+    for variant in _command_variants(_strip_stored_text(cmd)):
         # Recursion is judged on the whole command: pipes, xargs and quotes can join a recursive tool in one
         # place to a root named in another (C219 F1-F3).
         recursive = bool(_RECURSIVE_RE.search(variant) or _CODE_WALK_RE.search(variant))
