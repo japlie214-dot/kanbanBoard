@@ -186,8 +186,24 @@ def _looks_like_path(tok: str) -> bool:
                 or any(ch in tok for ch in "*?"))
 
 
+# Git Bash, Cygwin and WSL spellings of a Windows drive: /c/x, /cygdrive/c/x, /mnt/c/x (v5.7.6).
+_POSIX_DRIVE_RE = re.compile(r"^/(?:cygdrive/|mnt/)?([A-Za-z])/")
+# Windows tools whose '/c' is a switch, not the C: drive.
+_SLASH_SWITCH_RE = re.compile(r"(?:^|[\s;&|(/\\])(?:cmd|findstr|robocopy|xcopy|tree|dir|reg|schtasks|taskkill)(?:\.exe)?(?=\s|$)", re.I)
+
+
+def _bare_posix_drive(tok: str, part: str) -> str:
+    """'/c' alone is 'C:/' when it names the home drive and is not a Windows switch; else unchanged."""
+    m = re.fullmatch(r"/(?:cygdrive/|mnt/)?([A-Za-z])/?", tok)
+    if os.name == "nt" and m and _home()[:2].lower() == m.group(1).lower() + ":" and not _SLASH_SWITCH_RE.search(part):
+        return m.group(1).upper() + ":/"
+    return tok
+
+
 def _resolve(tok: str, base: str) -> str:
     p = tok.replace("\\", "/")
+    if os.name == "nt":
+        p = _POSIX_DRIVE_RE.sub(lambda m: m.group(1).upper() + ":/", p)
     if not (re.match(r"^[A-Za-z]:/", p) or p.startswith("/")):
         p = base.rstrip("/") + "/" + p
     p = os.path.normpath(p)
@@ -423,7 +439,7 @@ def _cd_bases(cmd: str, cwd: str) -> "list[str]":
     'cd a/b; cd ../..' ends where it started, not two levels above the start."""
     bases, here = [cwd], cwd
     for m in _CD_RE.finditer(cmd):
-        target = _expand_env(m.group(2).strip())
+        target = _bare_posix_drive(_expand_env(m.group(2).strip()), "")
         here = _resolve(target, here)
         bases.append(here)
         # A subshell's cd does not carry over, so there the start folder is also possible.
@@ -462,6 +478,7 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
             # from splitting a sed expression or a quoted string is not a root.
             bare_root_word = bool(_BARE_ROOT_RE.search(part))
             for tok in tokens:
+                tok = _bare_posix_drive(tok, part)
                 if _DRIVE_RE.match(tok):  # 'C:' / 'C:\' (C220 F7): the drive root
                     tok = tok[:2] + "/"
                 elif not _looks_like_path(tok) or tok.startswith("\\."):  # '\.qa_x' is a regex escape, not a path
