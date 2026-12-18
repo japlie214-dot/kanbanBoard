@@ -418,6 +418,24 @@ def _pipeline_walks(text: str) -> "list[tuple[str, bool]]":
     return out + [(_dequote(part), walks) for part, walks in out]
 
 
+def _cd_bases(cmd: str, cwd: str) -> "list[str]":
+    """The working directory plus every directory the command changes to, following 'cd' in order (v5.7.5):
+    'cd a/b; cd ../..' ends where it started, not two levels above the start."""
+    bases, here = [cwd], cwd
+    for m in _CD_RE.finditer(cmd):
+        target = _expand_env(m.group(2).strip())
+        here = _resolve(target, here)
+        bases.append(here)
+        # A subshell's cd does not carry over, so there the start folder is also possible.
+        if re.search(r"\(\s*(?:cd|pushd)\s", cmd):
+            bases.append(_resolve(target, cwd))
+    return bases
+
+
+# 'x ** 2' is an exponent, not a wildcard.
+_POWER_RE = re.compile(r"(?<=[\w)\]]) ?\*\* ?(?=-?\d)")
+
+
 def check_command(cmd: str, cwd: str | None = None) -> str | None:
     if not cmd:
         return None
@@ -432,11 +450,9 @@ def check_command(cmd: str, cwd: str | None = None) -> str | None:
     for variant in _command_variants(_strip_stored_text(cmd), dequote=False):
         writes = bool(_WRITE_RE.search(variant))
         # Relative paths and cd: resolve against the working dir and every directory the command changes to.
-        bases = [cwd]
-        for m in _CD_RE.finditer(variant):
-            bases.append(_resolve(_expand_env(m.group(2).strip()), cwd))
+        bases = _cd_bases(variant, cwd)
         for part, recursive in _pipeline_walks(variant):
-            tokens = _path_tokens(part)
+            tokens = _path_tokens(_POWER_RE.sub(" ", part))
             # A glob ('-g *.md', '-Filter *.md') filters files; it is not a search root.
             roots = [t for t in tokens[1:] if _looks_like_path(t) and not t.startswith("-") and not any(ch in t for ch in "*?[{")]
             if recursive and not roots and any(_reaches_secret_dir(b, True) for b in bases):
